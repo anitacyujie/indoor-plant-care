@@ -74,24 +74,32 @@ This is a portfolio project. The owner will put it on her resume and explain it 
 
 ## Roadmap
 
-The owner is moving toward AI engineering roles, so AI features come early, each with an eval, instead of after the whole core. Each step ends in a working, demoable state.
+The owner's target role is AI evaluation/quality engineering, with LLM application engineering as the fallback. The evaluation system is the project's main story: AI features are what it tests, and product and infrastructure work is kept to what the evals need. Each step ends in a working, demoable state.
 
 1. **AI 1: label photo to Product draft.** Claude reads a fertilizer label photo and drafts a Product (structured output, validated by the Pydantic schema, confirmed by the user before saving). With an evaluation set of real label photos and owner-checked answers, measuring per-field accuracy. Depends only on Product, which is done.
    - The model transcribes what the label shows into a looser `LabelExtraction` (fields may be empty: not printed or unreadable; never guessed), and the server validates it against `ProductCreate` and reports what the user must fill in. The model never writes to the database.
-   - Unit tests mock the Claude client (no network, no cost); the eval calls the real model, runs by hand, and reports per-field accuracy, cost, and latency.
+   - Unit tests mock the Claude client (no network, no cost); the eval calls the real model, runs by hand until the CI gate (step 5), and reports per-field accuracy, cost, and latency.
    - Indoor directions are read: soil, hydroponic, and foliar. Outdoor and equipment (siphon mixer, injector) directions go to `skipped_directions` with a reason, and the UI lists them and says these are not supported yet.
    - When a label prints no frequency, a hydroponic dose is `every_watering` (the strength of the solution) and a leaf spray is `as_needed`; anything else stays empty. A direction's application follows its heading; with no heading it is `soil`, listed in `uncertain_fields`.
    - A range on the label ("1/4 to 1/2 tsp", "once or twice a month") is filled with the lower dose and the longer interval, since underfeeding is safer, and listed in `lower_end_fields`; the UI says so and invites the user to change it.
-   - Record cost, latency, and tokens for every call; version the prompt and record it with each eval run; analyze failed cases (glare, handwriting, non-English labels); compare models (e.g. Opus vs. Haiku) on accuracy and cost.
-2. **Groups, pots, and the care log.** Groups own how plants are cared for (plans, growing medium); lightweight pots inside a group own when (last watered, last fertilized). See "Pots" under Data model.
-3. **AI 3: natural-language quick logging** (e.g. "fertilized variegated Monstera, 1 ml" becomes a confirmed log entry; tool use).
-4. **Simple frontend** (React + Vite): upload a label photo and confirm the draft, tick pots to log watering.
-5. **AI 2: draft a care plan and growing medium** for a new group from multiple web sources, with sources, consensus, and disputed points.
-6. **Tests**: Playwright E2E for the main flows; "editing a plan does not change past logs".
-7. **Docker**: containerize frontend, backend, and database; docker-compose. Then mutation testing (mutmut) in the backend container; see `docs/ideas.md`.
-8. **CI/CD and deployment**: GitHub Actions runs tests and the evals on every push and deploys on success to a public URL. Feature-branch + pull request workflow from here. Then Upcoming reminders via PWA push (needs HTTPS).
-9. **Monitoring**: four golden signals plus LLM cost and latency; Prometheus + Grafana dashboards; one or two alerts.
-10. **Failure drill and docs**: break something on purpose, verify alerts, write an RCA and a runbook; finish README and architecture diagram.
+   - Record cost, latency, and tokens for every call; version the prompt and record it with each eval run; compare models (e.g. Opus vs. Haiku) on accuracy and cost.
+   - The eval set has about 30 real labels, with results broken down by condition (glare, handwriting, non-English). Each label runs several times to measure how much the output varies between runs.
+2. **Severity-weighted scoring.** Errors do not cost the same: a wrong brand is an annoyance, a wrong dose can burn roots. Report a separate error rate for high-risk fields (dose, frequency) instead of relying on overall accuracy.
+3. **Failure analysis and regression cases.** Classify failures (misread, omitted, invented), and add each real failure to the eval set, the way a production bug gets a regression test.
+4. **Adversarial testing.** Instructions printed on a label (prompt injection) must be treated as label text, and an illegible label must leave fields empty instead of guessing.
+5. **CI regression gate.** GitHub Actions runs the unit tests on every push, and the evals when the prompt or model changes (they cost money); a result below the baseline blocks the merge. Feature-branch + pull request workflow from here.
+6. **Production signals.** Store each draft and compare it with what the user saved: edits are evidence of model errors, so they can reveal degradation that the eval set misses. Add per-call traces of cost and latency. Real signals need the frontend (step 9).
+7. **Minimal groups, pots, and the care log.** Only what AI 3 needs. Groups own how plants are cared for (plans, growing medium); lightweight pots inside a group own when (last watered, last fertilized). See "Pots" under Data model. Includes the test that editing a plan does not change past logs.
+8. **AI 3: natural-language quick logging as the second system under test** (e.g. "fertilized variegated Monstera, 1 ml" becomes a confirmed log entry; tool use). Evaluate behavior as well as the final result: the right tools with the right arguments, and nothing written without confirmation.
+9. **Minimal frontend and docs** (React + Vite): upload a label photo and confirm the draft, log in natural language. Finish the README and architecture diagram.
+
+Later, only if time allows:
+
+- **AI 2: draft a care plan and growing medium** for a new group from multiple web sources, with sources, consensus, and disputed points; evaluate whether answers are supported by their sources.
+- Docker and docker-compose, then mutation testing (mutmut) in the backend container; see `docs/ideas.md`.
+- Cloud deployment to a public URL, then Upcoming reminders via PWA push (needs HTTPS).
+- Playwright E2E for the main flows.
+- Prometheus + Grafana dashboards with the four golden signals and one or two alerts; a failure drill with an RCA and a runbook.
 
 ## Current status
 
@@ -109,4 +117,4 @@ The owner is moving toward AI engineering roles, so AI features come early, each
 - Group design agreed (see Data model).
 - Taxa list done: 72 genera in 31 families, each with a source; families checked with GBIF. Ctenanthe was left out until a source is found.
 - AI 1 in progress: `POST /products/draft` works with prompt `label-v3`. The first eval case is a SUPERthrive Grow label (hydroponic, soil, foliar, and skipped directions on one label).
-- Next: the AI 1 eval set, then groups, pots, and the care log. Which label directions fit semi-hydro (likely the hydroponic ones) is decided with care plans.
+- Next: the AI 1 eval set, then severity-weighted scoring. Groups, pots, and the care log wait until step 7. Which label directions fit semi-hydro (likely the hydroponic ones) is decided with care plans.
