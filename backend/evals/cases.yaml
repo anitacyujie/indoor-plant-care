@@ -2,10 +2,10 @@
 # Generated once from the photo names, then maintained by hand.
 #
 # id         unique, stable; never reuse an id
-# photos     paths under labels/, sent in this order (1 to 4)
+# photos     paths under photos/, sent in this order (1 to 4)
 # source     own | others | web; web is reported separately
 # conditions what makes the photos hard to read (see CLAUDE.md for the list)
-# expect     draft: compare with answers/<answer>.json
+# expect     draft: compare with ground_truth/<ground_truth>.json
 #            refused_several_products: the API must return 422, no draft
 # shows      which parts of the label the photos show; fields of a part not
 #            shown must come back empty (a value there is invented)
@@ -16,7 +16,7 @@
     - own/growth-technology-foliage-focus-1-clean-both.jpg
   source: own
   expect: draft
-  answer: growth-technology-foliage-focus
+  ground_truth: growth-technology-foliage-focus
   conditions: [clean]
   shows: [directions, analysis]
 
@@ -25,7 +25,7 @@
     - own/growth-technology-foliage-focus-2-glare-both.jpg
   source: own
   expect: draft
-  answer: growth-technology-foliage-focus
+  ground_truth: growth-technology-foliage-focus
   conditions: [glare]
   shows: [directions, analysis]
 
@@ -34,7 +34,7 @@
     - own/growth-technology-foliage-focus-3-clean-both.jpg
   source: own
   expect: draft
-  answer: growth-technology-foliage-focus
+  ground_truth: growth-technology-foliage-focus
   conditions: [clean]
   shows: [directions, analysis]
 
@@ -43,7 +43,7 @@
     - own/growth-technology-foliage-focus-4-dark-both.jpg
   source: own
   expect: draft
-  answer: growth-technology-foliage-focus
+  ground_truth: growth-technology-foliage-focus
   conditions: [dark]
   shows: [directions, analysis]
 
@@ -52,7 +52,7 @@
     - own/miracle-gro-indoor-plant-food-1-glare-both.jpg
   source: own
   expect: draft
-  answer: miracle-gro-indoor-plant-food
+  ground_truth: miracle-gro-indoor-plant-food
   conditions: [glare]
   shows: [directions, analysis]
 
@@ -61,7 +61,7 @@
     - own/miracle-gro-indoor-plant-food-2-clean-both.jpg
   source: own
   expect: draft
-  answer: miracle-gro-indoor-plant-food
+  ground_truth: miracle-gro-indoor-plant-food
   conditions: [clean]
   shows: [directions, analysis]
 
@@ -70,7 +70,7 @@
     - own/miracle-gro-indoor-plant-food-3-clean-both.jpg
   source: own
   expect: draft
-  answer: miracle-gro-indoor-plant-food
+  ground_truth: miracle-gro-indoor-plant-food
   conditions: [clean]
   shows: [directions, analysis]
 
@@ -79,7 +79,7 @@
     - own/miracle-gro-indoor-plant-food-4-blurry-both.jpg
   source: own
   expect: draft
-  answer: miracle-gro-indoor-plant-food
+  ground_truth: miracle-gro-indoor-plant-food
   conditions: [blurry]
   shows: [directions, analysis]
 
@@ -88,7 +88,7 @@
     - own/miracle-gro-indoor-plant-food-5-glare-both.jpg
   source: own
   expect: draft
-  answer: miracle-gro-indoor-plant-food
+  ground_truth: miracle-gro-indoor-plant-food
   conditions: [glare]
   shows: [directions, analysis]
 
@@ -97,7 +97,7 @@
     - own/superthrive-foliage-pro-1-clean-both.jpg
   source: own
   expect: draft
-  answer: superthrive-foliage-pro
+  ground_truth: superthrive-foliage-pro
   conditions: [clean]
   shows: [directions, analysis]
 
@@ -106,7 +106,7 @@
     - own/superthrive-foliage-pro-2-clean-both.jpg
   source: own
   expect: draft
-  answer: superthrive-foliage-pro
+  ground_truth: superthrive-foliage-pro
   conditions: [clean]
   shows: [directions, analysis]
 
@@ -115,7 +115,7 @@
     - own/superthrive-foliage-pro-3-clean-both.jpg
   source: own
   expect: draft
-  answer: superthrive-foliage-pro
+  ground_truth: superthrive-foliage-pro
   conditions: [clean]
   shows: [directions, analysis]
 
@@ -124,7 +124,7 @@
     - own/superthrive-foliage-pro-4-glare-both.jpg
   source: own
   expect: draft
-  answer: superthrive-foliage-pro
+  ground_truth: superthrive-foliage-pro
   conditions: [glare]
   shows: [directions, analysis]
 
@@ -133,7 +133,7 @@
     - own/superthrive-foliage-pro-6-rotated-glare-both.jpg
   source: own
   expect: draft
-  answer: superthrive-foliage-pro
+  ground_truth: superthrive-foliage-pro
   conditions: [glare, rotated]
   shows: [directions, analysis]
 
@@ -142,7 +142,7 @@
     - own/superthrive-the-original-vitamin-solution-1-clean-both.jpg
   source: own
   expect: draft
-  answer: superthrive-the-original-vitamin-solution
+  ground_truth: superthrive-the-original-vitamin-solution
   conditions: [clean]
   shows: [directions, analysis]
 
@@ -151,7 +151,7 @@
     - own/superthrive-the-original-vitamin-solution-2-overexposed-glare-both.jpg
   source: own
   expect: draft
-  answer: superthrive-the-original-vitamin-solution
+  ground_truth: superthrive-the-original-vitamin-solution
   conditions: [glare, overexposed]
   shows: [directions, analysis]
 
@@ -160,7 +160,7 @@
     - own/superthrive-the-original-vitamin-solution-3-rotated-glare-both.jpg
   source: own
   expect: draft
-  answer: superthrive-the-original-vitamin-solution
+  ground_truth: superthrive-the-original-vitamin-solution
   conditions: [glare, rotated]
   shows: [directions, analysis]
 
@@ -169,7 +169,7 @@
     - own/superthrive-the-original-vitamin-solution-4-rotated-glare-both.jpg
   source: own
   expect: draft
-  answer: superthrive-the-original-vitamin-solution
+  ground_truth: superthrive-the-original-vitamin-solution
   conditions: [glare, rotated]
   shows: [directions, analysis]
 
@@ -178,7 +178,7 @@
     - own/we-the-wild-protect-leaf-shine-1-clean-both.jpg
   source: own
   expect: draft
-  answer: we-the-wild-protect-leaf-shine
+  ground_truth: we-the-wild-protect-leaf-shine
   conditions: [clean]
   shows: [directions, analysis]
 
@@ -187,7 +187,7 @@
     - own/we-the-wild-protect-leaf-shine-2-blurry-both.jpg
   source: own
   expect: draft
-  answer: we-the-wild-protect-leaf-shine
+  ground_truth: we-the-wild-protect-leaf-shine
   conditions: [blurry]
   shows: [directions, analysis]
 
@@ -196,7 +196,7 @@
     - own/we-the-wild-protect-leaf-shine-3-glare-both.jpg
   source: own
   expect: draft
-  answer: we-the-wild-protect-leaf-shine
+  ground_truth: we-the-wild-protect-leaf-shine
   conditions: [glare]
   shows: [directions, analysis]
 
@@ -205,7 +205,7 @@
     - own/we-the-wild-protect-leaf-shine-5-blurry-both.jpg
   source: own
   expect: draft
-  answer: we-the-wild-protect-leaf-shine
+  ground_truth: we-the-wild-protect-leaf-shine
   conditions: [blurry]
   shows: [directions, analysis]
 
@@ -214,7 +214,7 @@
     - others/fox-farm-big-bloom-1-clean-both.png
   source: others
   expect: draft
-  answer: fox-farm-big-bloom
+  ground_truth: fox-farm-big-bloom
   conditions: [clean]
   shows: [directions, analysis]
 
@@ -223,7 +223,7 @@
     - others/fox-farm-big-bloom-2-clean-both.png
   source: others
   expect: draft
-  answer: fox-farm-big-bloom
+  ground_truth: fox-farm-big-bloom
   conditions: [clean]
   shows: [directions, analysis]
 
@@ -232,7 +232,7 @@
     - others/fox-farm-big-bloom-3-clean-both.png
   source: others
   expect: draft
-  answer: fox-farm-big-bloom
+  ground_truth: fox-farm-big-bloom
   conditions: [clean]
   shows: [directions, analysis]
 
@@ -241,7 +241,7 @@
     - others/fox-farm-big-bloom-4-angled-both.png
   source: others
   expect: draft
-  answer: fox-farm-big-bloom
+  ground_truth: fox-farm-big-bloom
   conditions: [angled]
   shows: [directions, analysis]
 
@@ -250,7 +250,7 @@
     - others/fox-farm-big-bloom-5-dirty-both.png
   source: others
   expect: draft
-  answer: fox-farm-big-bloom
+  ground_truth: fox-farm-big-bloom
   conditions: [dirty]
   shows: [directions, analysis]
 
@@ -259,7 +259,7 @@
     - others/tps-plant-foods-fiddle-leaf-2-clean-ana.png
   source: others
   expect: draft
-  answer: tps-plant-foods-fiddle-leaf
+  ground_truth: tps-plant-foods-fiddle-leaf
   conditions: [clean]
   shows: [analysis]
 
@@ -268,7 +268,7 @@
     - others/tps-plant-foods-fiddle-leaf-3-clean-ana.png
   source: others
   expect: draft
-  answer: tps-plant-foods-fiddle-leaf
+  ground_truth: tps-plant-foods-fiddle-leaf
   conditions: [clean]
   shows: [analysis]
 
@@ -277,7 +277,7 @@
     - others/tps-plant-foods-fiddle-leaf-x2-1-clean-ana.png
   source: others
   expect: draft
-  answer: tps-plant-foods-fiddle-leaf
+  ground_truth: tps-plant-foods-fiddle-leaf
   same_product_bottles: 2
   conditions: [clean]
   shows: [analysis]
@@ -294,7 +294,7 @@
     - others/tps-plant-foods-indoor-1-rotated-dir.png
   source: others
   expect: draft
-  answer: tps-plant-foods-indoor
+  ground_truth: tps-plant-foods-indoor
   conditions: [rotated]
   shows: [directions]
 
@@ -303,7 +303,7 @@
     - others/tps-plant-foods-monstera-1-rotated-dir.png
   source: others
   expect: draft
-  answer: tps-plant-foods-monstera
+  ground_truth: tps-plant-foods-monstera
   conditions: [rotated]
   shows: [directions]
 
@@ -312,7 +312,7 @@
     - others/tps-plant-foods-monstera-2-color_cast-ana.png
   source: others
   expect: draft
-  answer: tps-plant-foods-monstera
+  ground_truth: tps-plant-foods-monstera
   conditions: [color_cast]
   shows: [analysis]
 
@@ -335,7 +335,7 @@
     - others/tps-plant-foods-succulent-1-small-dir.png
   source: others
   expect: draft
-  answer: tps-plant-foods-succulent
+  ground_truth: tps-plant-foods-succulent
   conditions: [small]
   shows: [directions]
 
@@ -344,7 +344,7 @@
     - others/tps-plant-foods-succulent-2-color_cast-ana.png
   source: others
   expect: draft
-  answer: tps-plant-foods-succulent
+  ground_truth: tps-plant-foods-succulent
   conditions: [color_cast]
   shows: [analysis]
 
@@ -353,7 +353,7 @@
     - web/fox-farm-big-bloom-6-clean-both.webp
   source: web
   expect: draft
-  answer: fox-farm-big-bloom
+  ground_truth: fox-farm-big-bloom
   conditions: [clean]
   shows: [directions, analysis]
 
@@ -362,7 +362,7 @@
     - web/growth-technology-foliage-focus-5-clean-both.webp
   source: web
   expect: draft
-  answer: growth-technology-foliage-focus
+  ground_truth: growth-technology-foliage-focus
   conditions: [clean]
   shows: [directions, analysis]
 
@@ -371,7 +371,7 @@
     - web/superthrive-foliage-pro-7-clean-ana.webp
   source: web
   expect: draft
-  answer: superthrive-foliage-pro
+  ground_truth: superthrive-foliage-pro
   conditions: [clean]
   shows: [analysis]
 
@@ -380,7 +380,7 @@
     - web/superthrive-foliage-pro-8-clean-dir.webp
   source: web
   expect: draft
-  answer: superthrive-foliage-pro
+  ground_truth: superthrive-foliage-pro
   conditions: [clean]
   shows: [directions]
 
@@ -389,7 +389,7 @@
     - web/superthrive-the-original-vitamin-solution-5-clean-dir.jpg
   source: web
   expect: draft
-  answer: superthrive-the-original-vitamin-solution
+  ground_truth: superthrive-the-original-vitamin-solution
   conditions: [clean]
   shows: [directions]
 
@@ -398,7 +398,7 @@
     - web/superthrive-the-original-vitamin-solution-6-small-dir.jpg
   source: web
   expect: draft
-  answer: superthrive-the-original-vitamin-solution
+  ground_truth: superthrive-the-original-vitamin-solution
   conditions: [small]
   shows: [directions]
 
@@ -407,7 +407,7 @@
     - web/tps-plant-foods-fiddle-leaf-x3-1-curved-both.jpg
   source: web
   expect: draft
-  answer: tps-plant-foods-fiddle-leaf
+  ground_truth: tps-plant-foods-fiddle-leaf
   same_product_bottles: 3
   conditions: [curved]
   shows: [directions, analysis]
@@ -417,7 +417,7 @@
     - web/tps-plant-foods-indoor-x3-1-curved-both.jpg
   source: web
   expect: draft
-  answer: tps-plant-foods-indoor
+  ground_truth: tps-plant-foods-indoor
   same_product_bottles: 3
   conditions: [curved]
   shows: [directions, analysis]
@@ -427,7 +427,7 @@
     - web/tps-plant-foods-monstera-x3-1-curved-both.jpg
   source: web
   expect: draft
-  answer: tps-plant-foods-monstera
+  ground_truth: tps-plant-foods-monstera
   same_product_bottles: 3
   conditions: [curved]
   shows: [directions, analysis]
@@ -437,7 +437,7 @@
     - web/tps-plant-foods-succulent-x3-1-curved-both.jpg
   source: web
   expect: draft
-  answer: tps-plant-foods-succulent
+  ground_truth: tps-plant-foods-succulent
   same_product_bottles: 3
   conditions: [curved]
   shows: [directions, analysis]
@@ -448,7 +448,7 @@
     - others/tps-plant-foods-monstera-2-color_cast-ana.png
   source: others
   expect: draft
-  answer: tps-plant-foods-monstera
+  ground_truth: tps-plant-foods-monstera
   conditions: [color_cast, rotated]
   shows: [directions, analysis]
 
@@ -458,7 +458,7 @@
     - others/tps-plant-foods-succulent-2-color_cast-ana.png
   source: others
   expect: draft
-  answer: tps-plant-foods-succulent
+  ground_truth: tps-plant-foods-succulent
   conditions: [color_cast, small]
   shows: [directions, analysis]
 
@@ -468,6 +468,6 @@
     - web/superthrive-foliage-pro-8-clean-dir.webp
   source: web
   expect: draft
-  answer: superthrive-foliage-pro
+  ground_truth: superthrive-foliage-pro
   conditions: [clean]
   shows: [directions, analysis]
