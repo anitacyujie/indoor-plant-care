@@ -13,7 +13,9 @@ from app.core.config import LABEL_MODEL
 from app.label_reading import reader
 from app.label_reading.reader import (
     MAX_IMAGE_BYTES,
+    MAX_PHOTOS,
     PROMPT_VERSION,
+    LabelPhoto,
     LabelReaderUnavailable,
     LabelReadFailed,
     LabelRefused,
@@ -25,11 +27,12 @@ from app.label_reading.schemas import LabelExtraction
 from fake_anthropic import EXTRACTION, REQUEST, FakeClient, response, status_error, text_block
 
 IMAGE = b"\x89PNG fake image bytes"
+PHOTO = LabelPhoto(IMAGE, "image/png")
 
 
-def read(result, **kwargs):
+def read(result, photos=(PHOTO,), **kwargs):
     client = FakeClient(result)
-    return read_label(client, IMAGE, "image/png", **kwargs), client.requests[0]
+    return read_label(client, list(photos), **kwargs), client.requests[0]
 
 
 # --- a successful read
@@ -73,11 +76,40 @@ def test_unknown_model_gets_no_cost():
 
 def test_request_sends_the_image_and_the_instructions():
     _, request = read(response())
-    image, text = request["messages"][0]["content"]
+    label, image, text = request["messages"][0]["content"]
+    assert label == {"type": "text", "text": "Photo 1:"}
     assert image["source"]["media_type"] == "image/png"
     assert base64.standard_b64decode(image["source"]["data"]) == IMAGE
-    assert text["type"] == "text"
+    assert text == {"type": "text", "text": reader.USER_TEXT}
     assert request["system"] == reader.SYSTEM_PROMPT
+
+
+# Each photo keeps its own media type, and the order is kept, so "Photo 2"
+# in the model's view is the second photo uploaded.
+def test_request_sends_each_photo_after_its_label_in_order():
+    front = LabelPhoto(b"\x89PNG front", "image/png")
+    back = LabelPhoto(b"\xff\xd8\xff back", "image/jpeg")
+    _, request = read(response(), photos=[front, back])
+    content = request["messages"][0]["content"]
+    assert [block["type"] for block in content] == ["text", "image", "text", "image", "text"]
+    assert [content[0]["text"], content[2]["text"]] == ["Photo 1:", "Photo 2:"]
+    sent = [(base64.standard_b64decode(b["source"]["data"]), b["source"]["media_type"]) for b in (content[1], content[3])]
+    assert sent == [(front.data, front.media_type), (back.data, back.media_type)]
+
+
+# The router enforces the count; this guards other callers, such as the eval.
+@pytest.mark.parametrize("count", [0, MAX_PHOTOS + 1], ids=["none", "too-many"])
+def test_photo_count_outside_the_limit_raises_without_calling_the_model(count):
+    client = FakeClient(response())
+    with pytest.raises(ValueError):
+        read_label(client, [PHOTO] * count)
+    assert client.requests == []
+
+
+def test_max_photos_is_accepted():
+    _, request = read(response(), photos=[PHOTO] * MAX_PHOTOS)
+    images = [b for b in request["messages"][0]["content"] if b["type"] == "image"]
+    assert len(images) == MAX_PHOTOS
 
 
 def test_request_asks_for_the_extraction_schema():

@@ -1,5 +1,7 @@
-"""Read a fertilizer label photo with Claude and return what it transcribed.
+"""Read fertilizer label photos with Claude and return what it transcribed.
 
+One reading takes one to MAX_PHOTOS photos of the same label, since many
+labels wrap around the bottle (analysis on the front, directions on the back).
 This module only talks to the model. Turning the result into a product draft
 is drafts.py; the upload endpoint is router.py.
 Every call records model, prompt version, tokens, latency, and cost.
@@ -22,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 # Bump on every change to SYSTEM_PROMPT or USER_TEXT, so eval runs can be
 # compared by prompt version.
-PROMPT_VERSION = "label-v3"
+PROMPT_VERSION = "label-v4"
 
 SYSTEM_PROMPT = """\
 You read photos of fertilizer and plant-care product labels and transcribe \
@@ -32,6 +34,10 @@ Transcribe; do not infer. If something is not printed on the label, or you \
 cannot read it, use null. The grower fills in gaps, so a wrong guess is worse \
 than null. The rules below for ranges, context, application, and frequency \
 are the only exceptions.
+
+All photos in a request show the same product, often different sides of one \
+label. Transcribe them as one label: text that appears in more than one \
+photo counts once. If the photos disagree on a value, use null.
 
 - npk: the guaranteed analysis numbers exactly as printed.
 - npk_basis: "oxide" when phosphorus and potassium are given as P2O5 \
@@ -84,6 +90,12 @@ such as "npk.p" or "label_directions.0.amount".
 
 USER_TEXT = "Transcribe this product label."
 
+# Many labels need two photos (front and back); a few wrap further around the
+# bottle. The API allows far more per request (600, and 128 MB in total), so
+# this limit is about the product, not the API. Staying at 20 or fewer images
+# also avoids the API's stricter size limit for many-image requests.
+MAX_PHOTOS = 4
+
 MAX_TOKENS = 16000
 
 # Fallback on a safety decline: the API re-runs a declined request on the model
@@ -125,12 +137,18 @@ def image_media_type(data: bytes) -> str | None:
     return None
 
 
+@dataclass(frozen=True)
+class LabelPhoto:
+    data: bytes
+    media_type: str  # from image_media_type
+
+
 class LabelReadError(Exception):
     """Base class: reading the label did not produce an extraction."""
 
 
 class LabelRefused(LabelReadError):
-    """The model declined to read the image (a safety decline, even after fallback)."""
+    """The model declined to read the photos (a safety decline, even after fallback)."""
 
 
 class LabelReadFailed(LabelReadError):
@@ -175,8 +193,10 @@ def get_anthropic_client() -> anthropic.Anthropic:
 
 
 def read_label(
-    client: anthropic.Anthropic, image: bytes, media_type: str, model: str = LABEL_MODEL
+    client: anthropic.Anthropic, photos: list[LabelPhoto], model: str = LABEL_MODEL
 ) -> LabelReading:
+    if not 1 <= len(photos) <= MAX_PHOTOS:
+        raise ValueError(f"expected 1 to {MAX_PHOTOS} photos, got {len(photos)}")
     started = time.perf_counter()
     try:
         response = client.beta.messages.create(
@@ -188,20 +208,7 @@ def read_label(
             output_config={
                 "format": {"type": "json_schema", "schema": anthropic.transform_schema(LabelExtraction)}
             },
-            messages=[{
-                "role": "user",
-                "content": [
-                    {
-                        "type": "image",
-                        "source": {
-                            "type": "base64",
-                            "media_type": media_type,
-                            "data": base64.standard_b64encode(image).decode("ascii"),
-                        },
-                    },
-                    {"type": "text", "text": USER_TEXT},
-                ],
-            }],
+            messages=[{"role": "user", "content": [*photo_blocks(photos), {"type": "text", "text": USER_TEXT}]}],
         )
     # The SDK has already retried connection errors, 429, and 5xx twice by the
     # time these reach us.
@@ -228,10 +235,27 @@ def read_label(
     return LabelReading(extraction=extraction_from(response), call=call)
 
 
+def photo_blocks(photos: list[LabelPhoto]) -> list[dict]:
+    """Each photo after a short "Photo N:" label, as the vision docs recommend
+    for several images, so the model can tell them apart."""
+    blocks = []
+    for number, photo in enumerate(photos, start=1):
+        blocks.append({"type": "text", "text": f"Photo {number}:"})
+        blocks.append({
+            "type": "image",
+            "source": {
+                "type": "base64",
+                "media_type": photo.media_type,
+                "data": base64.standard_b64encode(photo.data).decode("ascii"),
+            },
+        })
+    return blocks
+
+
 def extraction_from(response) -> LabelExtraction:
     # Check stop_reason before reading content.
     if response.stop_reason == "refusal":
-        raise LabelRefused("the model declined to read this image")
+        raise LabelRefused("the model declined to read these photos")
     if response.stop_reason == "max_tokens":
         raise LabelReadFailed("the answer was cut off at the token limit")
     text = next((block.text for block in response.content if block.type == "text"), None)

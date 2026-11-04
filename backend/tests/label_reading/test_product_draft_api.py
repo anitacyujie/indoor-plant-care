@@ -6,7 +6,7 @@ import json
 import anthropic
 import pytest
 
-from app.label_reading.reader import MAX_IMAGE_BYTES, PROMPT_VERSION, get_anthropic_client
+from app.label_reading.reader import MAX_IMAGE_BYTES, MAX_PHOTOS, PROMPT_VERSION, get_anthropic_client
 from app.main import app
 from fake_anthropic import EXTRACTION, REQUEST, FakeClient, response, status_error, text_block
 
@@ -26,7 +26,16 @@ def model(client):
 
 
 def upload(client, data=PNG, filename="label.png", content_type="image/png"):
-    return client.post("/products/draft", files={"photo": (filename, data, content_type)})
+    return upload_many(client, [data], filename, content_type)
+
+
+def upload_many(client, photos, filename="label.png", content_type="image/png"):
+    return client.post("/products/draft", files=[("photos", (filename, data, content_type)) for data in photos])
+
+
+def sent_images(model):
+    """The image blocks of the first request, in order."""
+    return [block for block in model.requests[0]["messages"][0]["content"] if block["type"] == "image"]
 
 
 def answer(extraction):
@@ -78,8 +87,46 @@ def test_draft_does_not_save_the_product(client, model):
 
 def test_photo_reaches_the_model_unchanged(client, model):
     upload(client)
-    image = model.requests[0]["messages"][0]["content"][0]
+    [image] = sent_images(model)
     assert base64.standard_b64decode(image["source"]["data"]) == PNG
+
+
+# --- several photos of one label
+
+
+def test_several_photos_reach_the_model_in_upload_order(client, model):
+    assert upload_many(client, [PNG, JPEG]).status_code == 200
+    sent = [(base64.standard_b64decode(i["source"]["data"]), i["source"]["media_type"]) for i in sent_images(model)]
+    assert sent == [(PNG, "image/png"), (JPEG, "image/jpeg")]
+    assert len(model.requests) == 1  # one reading, not one per photo
+
+
+def test_max_photos_are_accepted(client, model):
+    assert upload_many(client, [PNG] * MAX_PHOTOS).status_code == 200
+    assert len(sent_images(model)) == MAX_PHOTOS
+
+
+def test_too_many_photos_returns_422_without_calling_the_model(client, model):
+    result = upload_many(client, [PNG] * (MAX_PHOTOS + 1))
+    assert result.status_code == 422
+    assert f"at most {MAX_PHOTOS} photos" in result.json()["detail"]
+    assert model.requests == []
+
+
+# One bad photo stops the whole request, and the message says which one.
+def test_unsupported_second_photo_returns_415_naming_it(client, model):
+    result = upload_many(client, [PNG, b"%PDF-1.7 a pdf"])
+    assert result.status_code == 415
+    assert result.json()["detail"].startswith("Photo 2 ")
+    assert model.requests == []
+
+
+def test_oversized_second_photo_returns_413_naming_it(client, model):
+    oversized = PNG + b"\x00" * (MAX_IMAGE_BYTES + 1 - len(PNG))
+    result = upload_many(client, [PNG, oversized])
+    assert result.status_code == 413
+    assert result.json()["detail"].startswith("Photo 2 ")
+    assert model.requests == []
 
 
 # --- which files are accepted
@@ -92,14 +139,15 @@ def test_photo_reaches_the_model_unchanged(client, model):
 )
 def test_each_supported_format_is_sent_with_its_media_type(client, model, data, media_type):
     assert upload(client, data=data).status_code == 200
-    image = model.requests[0]["messages"][0]["content"][0]
+    [image] = sent_images(model)
     assert image["source"]["media_type"] == media_type
 
 
 # The format comes from the bytes, not from the name or the browser's type.
 def test_format_is_taken_from_the_content_not_the_declared_type(client, model):
     assert upload(client, data=JPEG, filename="label.png", content_type="image/png").status_code == 200
-    assert model.requests[0]["messages"][0]["content"][0]["source"]["media_type"] == "image/jpeg"
+    [image] = sent_images(model)
+    assert image["source"]["media_type"] == "image/jpeg"
 
 
 @pytest.mark.parametrize(

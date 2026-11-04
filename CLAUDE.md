@@ -78,6 +78,7 @@ The owner's target role is AI evaluation/quality engineering, with LLM applicati
 
 1. **AI 1: label photo to Product draft.** Claude reads a fertilizer label photo and drafts a Product (structured output, validated by the Pydantic schema, confirmed by the user before saving). With an evaluation set of real label photos and owner-checked answers, measuring per-field accuracy. Depends only on Product, which is done.
    - The model transcribes what the label shows into a looser `LabelExtraction` (fields may be empty: not printed or unreadable; never guessed), and the server validates it against `ProductCreate` and reports what the user must fill in. The model never writes to the database.
+   - Many labels need more than one photo (analysis on the front, directions on the back), so one request takes 1 to 4 photos of the same label, each introduced as "Photo N:". An eval case is one product: its photos and one answer.
    - Unit tests mock the Claude client (no network, no cost); the eval calls the real model, runs by hand until the CI gate (step 5), and reports per-field accuracy, cost, and latency.
    - Indoor directions are read: soil, hydroponic, and foliar. Outdoor and equipment (siphon mixer, injector) directions go to `skipped_directions` with a reason, and the UI lists them and says these are not supported yet.
    - When a label prints no frequency, a hydroponic dose is `every_watering` (the strength of the solution) and a leaf spray is `as_needed`; anything else stays empty. A direction's application follows its heading; with no heading it is `soil`, listed in `uncertain_fields`.
@@ -116,5 +117,5 @@ Later, only if time allows:
   - Deleting a medium is unrestricted for now; once groups refer to media, a medium in use must be refused (409).
 - Group design agreed (see Data model).
 - Taxa list done: 72 genera in 31 families, each with a source; families checked with GBIF. Ctenanthe was left out until a source is found.
-- AI 1 in progress: `POST /products/draft` works with prompt `label-v3`. The first eval case is a SUPERthrive Grow label (hydroponic, soil, foliar, and skipped directions on one label).
+- AI 1 in progress: `POST /products/draft` works with prompt `label-v4` and takes 1 to 4 photos of one label (form field `photos`). label-v4 has not yet been compared with label-v3 on the eval. The first eval case is a SUPERthrive Grow label (hydroponic, soil, foliar, and skipped directions on one label).
 - Next: the AI 1 eval set, then severity-weighted scoring. Groups, pots, and the care log wait until step 7. Which label directions fit semi-hydro (likely the hydroponic ones) is decided with care plans.
