@@ -24,6 +24,7 @@ DIRECTION = {
 
 # A label read completely: one direction, NPK with its basis.
 COMPLETE = {
+    "products_shown": 1,
     "brand": "Dyna-Gro",
     "name": "Foliage-Pro",
     "type": "liquid_fertilizer",

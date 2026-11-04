@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 # Bump on every change to SYSTEM_PROMPT or USER_TEXT, so eval runs can be
 # compared by prompt version.
-PROMPT_VERSION = "label-v4"
+PROMPT_VERSION = "label-v5"
 
 SYSTEM_PROMPT = """\
 You read photos of fertilizer and plant-care product labels and transcribe \
@@ -35,10 +35,14 @@ cannot read it, use null. The grower fills in gaps, so a wrong guess is worse \
 than null. The rules below for ranges, context, application, and frequency \
 are the only exceptions.
 
-All photos in a request show the same product, often different sides of one \
-label. Transcribe them as one label: text that appears in more than one \
+The photos in a request should show one product, often different sides of \
+one label. Transcribe them as one label: text that appears in more than one \
 photo counts once. If the photos disagree on a value, use null.
 
+- products_shown: count the different products in the photos before \
+transcribing anything. Several bottles of the same product count once. If \
+there is more than one product, do not pick one: report the count, and the \
+app asks for new photos.
 - npk: the guaranteed analysis numbers exactly as printed.
 - npk_basis: "oxide" when phosphorus and potassium are given as P2O5 \
 (phosphate) and K2O (potash); "elemental" when given as P and K. If the label \

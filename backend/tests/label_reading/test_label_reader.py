@@ -112,6 +112,13 @@ def test_max_photos_is_accepted():
     assert len(images) == MAX_PHOTOS
 
 
+# The model writes fields in schema order, so it counts the products before it
+# has transcribed (and committed to) one of them.
+def test_schema_asks_for_the_product_count_first():
+    schema = anthropic.transform_schema(LabelExtraction)
+    assert next(iter(schema["properties"])) == "products_shown"
+
+
 def test_request_asks_for_the_extraction_schema():
     _, request = read(response())
     assert request["output_config"]["format"] == {

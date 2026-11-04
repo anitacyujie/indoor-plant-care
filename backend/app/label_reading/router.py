@@ -49,6 +49,17 @@ def draft_from_photos(photos: list[UploadFile], client: ClientDep) -> LabelDraft
     except LabelReaderUnavailable as error:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Label reading is unavailable; try again later") from error
 
+    # Refused rather than drafted: a reading of two products may mix their
+    # fields, and picking one of them would be a guess.
+    shown = reading.extraction.products_shown
+    if shown > 1:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "The photos show more than one product; photograph one product at a time",
+        )
+    if shown < 1:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "No product label was found in the photos")
+
     draft = draft_from_extraction(reading.extraction)
     return LabelDraftResponse(
         extraction=draft.extraction,

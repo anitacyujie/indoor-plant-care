@@ -13,6 +13,7 @@ import httpx2
 # A complete reading of a label: one indoor direction whose dose was a range
 # (the lower end used), and one outdoor direction skipped.
 EXTRACTION = {
+    "products_shown": 1,
     "brand": "Dyna-Gro",
     "name": "Foliage-Pro",
     "type": "liquid_fertilizer",

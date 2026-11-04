@@ -61,6 +61,13 @@ class SkippedDirection(StrictModel):
 
 
 class LabelExtraction(StrictModel):
+    # First, so the model counts products before transcribing any of them. A
+    # reading of more than one product is refused instead of drafted: fields
+    # from two labels could be mixed into one plausible-looking product.
+    products_shown: int = Field(
+        description="How many different products the photos show; several bottles of the "
+        "same product count once; 0 if no product label is visible"
+    )
     brand: str | None
     name: str | None
     type: ProductType | None = Field(description="null if the label does not make it clear")

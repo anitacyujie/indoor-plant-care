@@ -187,6 +187,28 @@ def test_refusal_returns_422(client, model):
     assert "could not be read" in result.json()["detail"]
 
 
+# --- photos that do not show exactly one product
+
+
+# Refused, not drafted: the fields of two labels could be mixed into one
+# plausible product, and no rule would catch it.
+@pytest.mark.parametrize("count", [2, 3])
+def test_several_products_return_422_without_a_draft(client, model, count):
+    model.result = answer(EXTRACTION | {"products_shown": count})
+    result = upload(client)
+    assert result.status_code == 422
+    body = result.json()
+    assert list(body) == ["detail"]  # no draft, not even a partial one
+    assert "more than one product" in body["detail"]
+
+
+def test_no_product_returns_422(client, model):
+    model.result = answer(EXTRACTION | {"products_shown": 0})
+    result = upload(client)
+    assert result.status_code == 422
+    assert "No product label" in result.json()["detail"]
+
+
 def test_unusable_answer_returns_502(client, model):
     model.result = response(content=[text_block("not json")])
     assert upload(client).status_code == 502
