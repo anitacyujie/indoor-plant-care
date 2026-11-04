@@ -221,3 +221,6 @@ __marimo__/
 
 # SQLite database for local development
 backend/plant_care.db
+
+# Eval label photos: too large for git history. Answers and code stay tracked.
+backend/evals/labels/
