@@ -67,6 +67,16 @@ Hydroponic directions often split by system: "recirculating" (a pump moves the s
 - **Why not in the label data:** `use` keeps the label's own words, so the draft stays checkable against the photo; the explanation belongs in the UI.
 - **Depends on:** CarePlans, and the open decision on which directions fit semi-hydro.
 
+### Plant diary (optional, per pot)
+A diary for individual plants: growth over time, photos, and notes. Off by default; the user turns it on for the pots they want to follow.
+- **Why optional:** the core flow never asks users to register every plant. The diary is a deeper layer for the plants someone wants to watch closely, so growers who think in groups are not affected.
+- **Why in this app:** users should experience one app, not two linked ones. A separate app would need either jumping between apps or one frontend over two backends, which adds shared auth and a third thing to deploy.
+- **Shape:** an `app/diary/` feature; diary entries refer to a pot and are deleted with it.
+- **Main new work:** photo storage. Photos go neither in the database nor in git: local files in development, object storage (e.g. S3) once deployed.
+- **Possible AI angle:** diagnosing problems from a plant photo (deficiency, pests, sunburn) as another system to evaluate.
+- **Also the base for:** plant experiments (below), which need individual plants to compare.
+- **Depends on:** pots (roadmap step 7).
+
 ### Plant experiments (citizen science)
 Users run controlled experiments with their own plants, e.g. two plants of the same cultivar, same spot, different fertilizer, and record the results over time.
 - **Experiment design guidance:** same cultivar and size, same location, change one variable only.
