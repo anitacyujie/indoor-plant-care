@@ -1,0 +1,31 @@
+{
+  "brand": null,
+  "name": null,
+  "type": "liquid_fertilizer",
+  "npk": {"n": 2.2, "p": 0.9, "k": 2.6},
+  "npk_basis": "oxide",
+  "label_directions": [
+    {
+      "source_text": "HYDROPONICS / SEMI HYDRO 5-7ml per litre of water",
+      "application": "hydroponic",
+      "amount": 5, "amount_unit": "ml", "water_volume": 1, "water_unit": "L",
+      "frequency_kind": "every_watering", "frequency_days": null,
+      "use": null,
+      "details": "Flush monthly with plain water to remove traces of mineral salts build up. Gradually increase nutrient strength/dilution rate as plant advances towards maturity."
+    },
+    {
+      "source_text": "POTTING MIX 3-5ml per litre of water",
+      "application": "soil",
+      "amount": 3, "amount_unit": "ml", "water_volume": 1, "water_unit": "L",
+      "frequency_kind": "every_watering", "frequency_days": null,
+      "use": null,
+      "details": "Flush monthly with plain water to remove traces of mineral salts build up. Gradually increase nutrient strength/dilution rate as plant advances towards maturity."
+    }
+  ],
+  "notes": "Analysis: N (2.2% NITRATE NITROGEN); Ca 1.3%; Mg 0.7%; S 0.14%; B 0.003%; Cu 0.02% (0.02% CHELATED COPPER); Fe 0.04% (0.04% CHELATED IRON); Mn 0.012% (0.012% CHELATED MANGANESE); Mo 0.0007%; Zn 0.003% (0.003% CHELATED ZINC).",
+  "lower_end_fields": [
+    "label_directions.0.amount",
+    "label_directions.1.amount"
+  ],
+  "skipped_directions": []
+}
