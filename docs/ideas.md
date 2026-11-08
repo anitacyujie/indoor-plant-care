@@ -59,6 +59,11 @@ Plants in the same family can need different humidity (Philodendron and Anthuriu
 Create "Variegated aroids" from "Aroids" with the same taxa, growing medium, and plans, then lower the fertilizer dose.
 - **Depends on:** CarePlans.
 
+### Explain hydroponic label terms for semi-hydro groups
+Hydroponic directions often split by system: "recirculating" (a pump moves the solution) and "non-recirculating" (it stands still). Few houseplant growers know these terms. A LECA or pon pot with a reservoir is still water, so it matches non-recirculating; pumped systems are rare indoors.
+- **Idea:** when a care plan is made for a `semi_hydro` group, suggest the non-recirculating direction first and explain both terms in a short hint.
+- **Why not in the label data:** `use` keeps the label's own words, so the draft stays checkable against the photo; the explanation belongs in the UI.
+- **Depends on:** CarePlans, and the open decision on which directions fit semi-hydro.
 
 ### Plant experiments (citizen science)
 Users run controlled experiments with their own plants, e.g. two plants of the same cultivar, same spot, different fertilizer, and record the results over time.
