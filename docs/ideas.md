@@ -20,8 +20,10 @@ Liquid labels may state nutrient percentages by weight (w/w) or by weight per vo
 - **When:** when dose math is added (e.g., nutrients delivered per watering).
 
 ### Secondary nutrients and micronutrients
-Labels list calcium, magnesium, sulfur, and micronutrients (Fe, Mn, Zn, Cu, B, Mo) in the guaranteed analysis. For now the label reader puts them in `notes`.
-- **Why:** growers ask whether a fertilizer already has Ca and Mg (so no separate CalMag is needed); structured values could answer that and compare products.
+Labels list calcium, magnesium, sulfur, and micronutrients (Fe, Mn, Zn, Cu, B, Mo) in the guaranteed analysis. Since prompt `label-v6`, the label reader starts `notes` with one fixed-format sentence for them, including the forms under each nutrient and under nitrogen: `Analysis: N (3.4% Ammoniacal Nitrogen, 5.6% Nitrate Nitrogen); Ca 6.0%; Mg 1.5% (1.5% Water Soluble Magnesium).`
+- **Why:** growers ask whether a fertilizer already has Ca and Mg (so no separate CalMag is needed), or whether it contains urea; structured values could answer that and compare products (e.g. an agent recommending a fertilizer).
+- **Idea:** a list of nutrients on Product (symbol, percentage, forms), validated like NPK. A one-off script parses the `Analysis:` sentence into it, so nobody reads the photos again.
+- **Confirmation effort:** more fields should not mean more for the user to check. Dose and frequency can burn roots, so the draft asks the user to check them; nutrients only inform choices, so they sit in a collapsed section, prefilled, and saving does not require opening it. Fields in `uncertain_fields` are pointed out either way.
 - **When:** when product comparison or feeding advice needs them.
 
 ### Keep the upper end of a range
