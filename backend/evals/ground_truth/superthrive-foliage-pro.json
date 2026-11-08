@@ -1,0 +1,81 @@
+{
+  "brand": "SUPERthrive",
+  "name": "Foliage-Pro",
+  "type": "liquid_fertilizer",
+  "npk": {"n": 9.0, "p": 3.0, "k": 6.0},
+  "npk_basis": "oxide",
+  "label_directions": [
+    {
+      "source_text": "HYDROPONIC PRODUCTION: Use 2-3 tsp. Foliage-Pro per gallon of water in recirculating systems",
+      "application": "hydroponic",
+      "amount": 2, "amount_unit": "tsp", "water_volume": 1, "water_unit": "gal",
+      "frequency_kind": "every_watering", "frequency_days": null,
+      "use": "recirculating",
+      "details": null
+    },
+    {
+      "source_text": "or 1 tsp. per gallon for non-recirculating systems.",
+      "application": "hydroponic",
+      "amount": 1, "amount_unit": "tsp", "water_volume": 1, "water_unit": "gal",
+      "frequency_kind": "every_watering", "frequency_days": null,
+      "use": "non-recirculating",
+      "details": null
+    },
+    {
+      "source_text": "MAINTENANCE: Mix 1/4 tsp. of Foliage-Pro per gallon of water and apply every watering.",
+      "application": "soil",
+      "amount": 0.25, "amount_unit": "tsp", "water_volume": 1, "water_unit": "gal",
+      "frequency_kind": "every_watering", "frequency_days": null,
+      "use": "maintenance",
+      "details": null
+    },
+    {
+      "source_text": "PRODUCTION: Mix 1 tsp. Foliage-Pro per gallon of water and apply weekly",
+      "application": "soil",
+      "amount": 1, "amount_unit": "tsp", "water_volume": 1, "water_unit": "gal",
+      "frequency_kind": "interval", "frequency_days": 7,
+      "use": "production, weekly",
+      "details": null
+    },
+    {
+      "source_text": "or 2 tsp. and apply every 2-4 weeks.",
+      "application": "soil",
+      "amount": 2, "amount_unit": "tsp", "water_volume": 1, "water_unit": "gal",
+      "frequency_kind": "interval", "frequency_days": 28,
+      "use": "production, every 2-4 weeks",
+      "details": null
+    },
+    {
+      "source_text": "FOLIAR SPRAY: Mix 1/4 to1/2 tsp. per gallon of water. Spray directly on leaves. Spray with fresh water the next day to remove mineral residues.",
+      "application": "foliar",
+      "amount": 0.25, "amount_unit": "tsp", "water_volume": 1, "water_unit": "gal",
+      "frequency_kind": "as_needed", "frequency_days": null,
+      "use": null,
+      "details": "Spray directly on leaves. Spray with fresh water the next day to remove mineral residues."
+    },
+    {
+      "source_text": "TO CORRECT MINERAL DEFICIENCIES: For rootbound of deficient plants, use 1 tsp. per gallon of water for 2 or 3 waterings.",
+      "application": "soil",
+      "amount": 1, "amount_unit": "tsp", "water_volume": 1, "water_unit": "gal",
+      "frequency_kind": "every_watering", "frequency_days": null,
+      "use": "mineral deficiencies",
+      "details": "for 2 or 3 waterings"
+    }
+  ],
+  "notes": "1/2 tsp. per gal = 1:1500.",
+  "lower_end_fields": [
+    "label_directions.0.amount",
+    "label_directions.4.frequency_days",
+    "label_directions.5.amount"
+  ],
+  "skipped_directions": [
+    {
+      "source_text": "IRRIGATION INJECTOR: (1:100 ratio) Mix 10-18 fl. oz. per gallon of water to make an injectable concentrate. Note: Final fertilizer concentration will be 100 ppm of nitrogen at 15 oz per gallon of stock solution.",
+      "reason": "equipment"
+    },
+    {
+      "source_text": "SYPHON MIXER: (1:15 ratio): Mix 2 to 4 fl. oz. per gallon of water for a concentrate feed solution.",
+      "reason": "equipment"
+    }
+  ]
+}
