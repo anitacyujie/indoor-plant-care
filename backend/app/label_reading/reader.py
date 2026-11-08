@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 # Bump on every change to SYSTEM_PROMPT or USER_TEXT, so eval runs can be
 # compared by prompt version.
-PROMPT_VERSION = "label-v5"
+PROMPT_VERSION = "label-v6"
 
 SYSTEM_PROMPT = """\
 You read photos of fertilizer and plant-care product labels and transcribe \
@@ -87,7 +87,19 @@ solution for a siphon mixer, injector, or proportioner), or other. If the \
 label has no indoor instruction at all, put its watering instructions in \
 label_directions instead of skipping them.
 - notes: other facts a grower would want, such as "urea-free"; not marketing \
-claims.
+claims. If the guaranteed analysis lists more than the N, P, and K totals, \
+start notes with one sentence for it, in the order printed:
+  - Each nutrient other than N, P, and K: its chemical symbol and percentage \
+exactly as printed, then in parentheses the forms printed under it, each as \
+percentage and name, without the symbol: "Mg 1.5% (1.5% Water Soluble \
+Magnesium)".
+  - Forms printed under nitrogen: "N" and the forms only, since npk has the \
+total: "N (3.4% Ammoniacal Nitrogen, 5.6% Nitrate Nitrogen)".
+  - Separate nutrients with semicolons and forms with commas. Leave out the \
+"Derived from" list of ingredients.
+  - Example: "Analysis: N (3.4% Ammoniacal Nitrogen, 5.6% Nitrate Nitrogen); \
+Ca 6.0%; Mg 1.5% (1.5% Water Soluble Magnesium); Fe 0.10% (0.10% Chelated \
+Iron)."
 - uncertain_fields: paths of fields you filled in but could not read clearly, \
 such as "npk.p" or "label_directions.0.amount".
 """

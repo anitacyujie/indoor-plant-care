@@ -123,5 +123,5 @@ Later, only if time allows:
   - Deleting a medium is unrestricted for now; once groups refer to media, a medium in use must be refused (409).
 - Group design agreed (see Data model).
 - Taxa list done: 72 genera in 31 families, each with a source; families checked with GBIF. Ctenanthe was left out until a source is found.
-- AI 1 in progress: `POST /products/draft` works with prompt `label-v5` and takes 1 to 4 photos of one product (form field `photos`). label-v5 has not yet been compared with label-v3 on the eval. The first eval case is a SUPERthrive Grow label (hydroponic, soil, foliar, and skipped directions on one label).
+- AI 1 in progress: `POST /products/draft` works with prompt `label-v6` and takes 1 to 4 photos of one product (form field `photos`). label-v6 starts `notes` with the analysis beyond the NPK totals (other nutrients and the forms printed under each, including nitrogen forms) in a fixed, parseable sentence, so it can later move to structured fields. Prompt versions have not yet been compared on the eval. The first eval case is a SUPERthrive Grow label (hydroponic, soil, foliar, and skipped directions on one label).
 - Next: the AI 1 eval set, then severity-weighted scoring. Groups, pots, and the care log wait until step 7. Which label directions fit semi-hydro (likely the hydroponic ones) is decided with care plans.
