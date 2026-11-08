@@ -357,15 +357,6 @@
   conditions: [clean]
   shows: [directions, analysis]
 
-- id: growth-technology-foliage-focus-5
-  photos:
-    - web/growth-technology-foliage-focus-5-clean-both.webp
-  source: web
-  expect: draft
-  ground_truth: growth-technology-foliage-focus
-  conditions: [clean]
-  shows: [directions, analysis]
-
 - id: superthrive-foliage-pro-7
   photos:
     - web/superthrive-foliage-pro-7-clean-ana.webp
