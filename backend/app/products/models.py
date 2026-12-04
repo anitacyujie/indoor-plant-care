@@ -93,9 +93,14 @@ class ProductLabelDirection(Base):
             name="foliar_not_every_watering",
         ),
         CheckConstraint("amount > 0", name="amount_positive"),
-        CheckConstraint("amount_unit IN ('ml', 'g', 'tsp', 'tbsp')", name="valid_amount_unit"),
+        CheckConstraint(
+            "amount_unit IN ('ml', 'g', 'tsp', 'tbsp', 'fl_oz', 'cup', 'pump', 'drop')",
+            name="valid_amount_unit",
+        ),
         CheckConstraint("water_volume > 0", name="water_volume_positive"),
-        CheckConstraint("water_unit IN ('L', 'gal')", name="valid_water_unit"),
+        CheckConstraint(
+            "water_unit IN ('L', 'gal', 'qt', 'pt', 'cup', 'fl_oz')", name="valid_water_unit"
+        ),
         # The discriminated union in table form: days only for "interval".
         # IS NOT NULL is needed: NULL > 0 is NULL, and a CHECK only rejects FALSE.
         CheckConstraint(

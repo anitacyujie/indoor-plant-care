@@ -65,6 +65,12 @@ PositiveAmount = Annotated[float, Field(gt=0)]
 # directions that fit its group's growing medium by this field.
 Application = Literal["soil", "hydroponic", "foliar"]
 
+# Units as printed on the label; nothing is converted when stored. Volume
+# units are US customary (a US quart, not an imperial one). pump and drop
+# have no fixed size, so code cannot convert them without the user measuring.
+AmountUnit = Literal["ml", "g", "tsp", "tbsp", "fl_oz", "cup", "pump", "drop"]
+WaterUnit = Literal["L", "gal", "qt", "pt", "cup", "fl_oz"]
+
 
 class LabelDirection(StrictModel):
     """One dose and how often to apply it, in the units printed on the label.
@@ -75,9 +81,9 @@ class LabelDirection(StrictModel):
 
     application: Application
     amount: PositiveAmount
-    amount_unit: Literal["ml", "g", "tsp", "tbsp"]
+    amount_unit: AmountUnit
     water_volume: PositiveAmount
-    water_unit: Literal["L", "gal"]
+    water_unit: WaterUnit
     frequency: LabelFrequency
     # What this direction is for, as printed, e.g. "maintenance".
     use: NonEmptyStr | None = None

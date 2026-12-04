@@ -172,20 +172,23 @@ def test_small_positive_amount_accepted(product, field):
     ProductCreate.model_validate(product)
 
 
-@pytest.mark.parametrize("unit", ["ml", "g", "tsp", "tbsp"])
+@pytest.mark.parametrize("unit", ["ml", "g", "tsp", "tbsp", "fl_oz", "cup", "pump", "drop"])
 def test_amount_unit_accepts_each_unit(product, unit):
     product["label_directions"][0]["amount_unit"] = unit
     ProductCreate.model_validate(product)
 
 
-@pytest.mark.parametrize("unit", ["L", "gal"])
+@pytest.mark.parametrize("unit", ["L", "gal", "qt", "pt", "cup", "fl_oz"])
 def test_water_unit_accepts_each_unit(product, unit):
     product["label_directions"][0]["water_unit"] = unit
     ProductCreate.model_validate(product)
 
 
+# capful: no fixed size and not added yet; ml: a dose unit, not a water volume;
+# "fl oz": the id is fl_oz, so the printed spelling is not accepted.
 @pytest.mark.parametrize(
-    "field, bad_unit", [("amount_unit", "cup"), ("water_unit", "ml")]
+    "field, bad_unit",
+    [("amount_unit", "capful"), ("amount_unit", "fl oz"), ("water_unit", "ml"), ("water_unit", "pump")],
 )
 def test_unknown_unit_rejected(product, field, bad_unit):
     product["label_directions"][0][field] = bad_unit

@@ -210,9 +210,23 @@ def test_amount_must_be_positive(session, product, column, constraint, bad):
     rejected(session, product, constraint, **{column: bad})
 
 
+@pytest.mark.parametrize("unit", ["ml", "g", "tsp", "tbsp", "fl_oz", "cup", "pump", "drop"])
+def test_amount_unit_accepts_each_unit(session, product, unit):
+    add_direction(session, product, amount_unit=unit)
+
+
+@pytest.mark.parametrize("unit", ["L", "gal", "qt", "pt", "cup", "fl_oz"])
+def test_water_unit_accepts_each_unit(session, product, unit):
+    add_direction(session, product, water_unit=unit)
+
+
 @pytest.mark.parametrize(
     "column, bad_unit, constraint",
-    [("amount_unit", "cup", "valid_amount_unit"), ("water_unit", "ml", "valid_water_unit")],
+    [
+        ("amount_unit", "capful", "valid_amount_unit"),
+        ("water_unit", "ml", "valid_water_unit"),
+        ("water_unit", "pump", "valid_water_unit"),
+    ],
 )
 def test_unknown_unit_rejected(session, product, column, bad_unit, constraint):
     rejected(session, product, constraint, **{column: bad_unit})
