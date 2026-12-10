@@ -1,0 +1,78 @@
+# Test plan: Products
+
+Feature doc: [`docs/product.md`](../product.md). Code: `backend/app/products/`. Tests: `backend/tests/products/`.
+
+## Goal
+
+A product saved through the API always matches its label rules, the database refuses the same bad rows on its own, and replacing or deleting one product never touches another.
+
+## Scope
+
+In: `ProductCreate` / `ProductRead`, tables `products` and `product_label_directions`, conversion between them, the five `/products` endpoints.
+Out: drafting a product from a photo (see [`label_reading.md`](label_reading.md)); NPK soft warnings (deferred, `docs/ideas.md`).
+
+## Risks
+
+R1 invalid data saved, R2 schema and database disagree, R4 replacing directions damages another product. See [README §3](README.md#3-risks).
+
+## Rules and tests
+
+Files: **S** `test_product_schema.py`, **T** `test_product_table.py`, **D** `test_label_direction_table.py`, **C** `test_product_conversion.py`, **A** `test_products_api.py`.
+
+### Product fields
+
+| ID | Rule | Technique | Cases | Tests | Mutation |
+|---|---|---|---|---|---|
+| PRD-01 | `brand`, `name`, `type`, `label_directions` are required | equivalence | each field missing | S::test_required_field_missing_rejected; T::test_required_column | pre-QA |
+| PRD-02 | `brand` and `name` are stripped and may not be blank | boundary | `""`, `"   "`, padded text | S::test_required_text_rejects_blank, S::test_text_is_stripped; T::test_blank_text_rejected | pre-QA |
+| PRD-03 | `type` is one of `liquid_fertilizer`, `soluble_powder`, `additive` | equivalence | unknown value | S::test_unknown_type_rejected; T::test_unknown_type_rejected | pre-QA |
+| PRD-04 | Unknown fields are rejected at every level; a complete valid product passes | equivalence | top level, `npk`, direction (an old field name), frequency | S::test_unknown_field_rejected, S::test_valid_product_passes | pre-QA |
+| PRD-05 | `notes` defaults to empty | — | omitted | S::test_notes_default_to_empty | pre-QA |
+| PRD-06 | Brand + name is unique, ignoring case; either alone may repeat | decision table | same pair, same pair in other case, same brand only, same name only | T::test_duplicate_brand_and_name_rejected, T::test_same_brand_or_name_alone_accepted; A::test_duplicate_brand_and_name_returns_409 | pre-QA |
+
+### NPK
+
+| ID | Rule | Technique | Cases | Tests | Mutation |
+|---|---|---|---|---|---|
+| PRD-10 | A fertilizer (liquid or powder) must have NPK; an additive may or may not | decision table | type × NPK present | S::test_fertilizer_without_npk_rejected, S::test_additive_without_npk_accepted, S::test_additive_with_npk_accepted; T::test_fertilizer_without_npk_rejected, T::test_additive_without_npk_accepted | pre-QA |
+| PRD-11 | Each of N, P, K is 0 to 100 | boundary | 0, 100 accepted; -0.01, 100.01 rejected; for each of n, p, k | S::test_npk_accepts_range_boundaries, S::test_npk_rejects_out_of_range; T::test_npk_range_boundaries_accepted, T::test_npk_out_of_range_rejected | pre-QA |
+| PRD-12 | At most 2 decimal places, kept exactly, returned as a JSON number | boundary | 2 places accepted, 3 rejected; 0.2 stays 0.2; number not string | S::test_npk_accepts_two_decimal_places, S::test_npk_rejects_three_decimal_places, S::test_npk_keeps_values_exact, S::test_npk_rejects_non_number; C::test_npk_is_a_json_number | pre-QA |
+| PRD-13 | The NPK total is not checked (P and K may be oxides) | error guessing | total over 100 | S::test_npk_total_over_100_accepted | pre-QA |
+| PRD-14 | `basis` is required and is `oxide` or `elemental` | equivalence | each value, missing, unknown | S::test_npk_accepts_each_basis, S::test_npk_basis_is_required, S::test_npk_rejects_unknown_basis; T::test_unknown_basis_rejected | pre-QA |
+| PRD-15 | In the table NPK is all four columns or none | decision table | each column null alone | T::test_npk_is_all_or_none | pre-QA |
+| PRD-16 | NPK maps to four columns and back; can be removed on replace | — | | C::test_npk_maps_to_four_columns, C::test_fill_existing_product_can_remove_npk; A::test_replace_can_remove_npk | pre-QA |
+
+### Label directions
+
+| ID | Rule | Technique | Cases | Tests | Mutation |
+|---|---|---|---|---|---|
+| PRD-20 | At least one direction | boundary | empty list | S::test_label_directions_cannot_be_empty | pre-QA |
+| PRD-21 | `application` is required and one of `soil`, `hydroponic`, `foliar` | equivalence | each value; `Soil`, `drench`, null | S::test_application_accepts_each_value, S::test_application_is_required, S::test_unknown_application_rejected; D::test_application_accepts_each_value, D::test_unknown_application_rejected | pre-QA |
+| PRD-22 | `amount` and `water_volume` are positive | boundary | 0, -1 rejected; small positive accepted | S::test_amount_must_be_positive, S::test_small_positive_amount_accepted; D::test_amount_must_be_positive | pre-QA |
+| PRD-23 | Units: amount `ml` `g` `tsp` `tbsp`; water `L` `gal` | equivalence | each unit; `cup`, `ml` as a water unit | S::test_amount_unit_accepts_each_unit, S::test_water_unit_accepts_each_unit, S::test_unknown_unit_rejected; D::test_unknown_unit_rejected | pre-QA |
+| PRD-24 | Frequency `kind` is `interval`, `every_watering`, or `as_needed` | equivalence | each kind; `monthly`, `Interval`, null | S::test_kind_is_required, S::test_unknown_kind_rejected, S::test_as_needed_accepted; D::test_invalid_frequency_rejected, D::test_as_needed_accepted | pre-QA |
+| PRD-25 | `interval` needs whole days ≥ 1; other kinds take no days | boundary | 1 accepted; 0, -1, 1.5, missing rejected; days on other kinds rejected | S::test_interval_accepts_one_day, S::test_interval_rejects_bad_days, S::test_interval_requires_days, S::test_every_watering_rejects_days, S::test_as_needed_rejects_days; D::test_interval_accepts_one_day, D::test_invalid_frequency_rejected | pre-QA |
+| PRD-26 | A `foliar` direction cannot be `every_watering` | decision table | foliar × each kind | S::test_foliar_every_watering_rejected, S::test_foliar_as_needed_accepted; D::test_foliar_every_watering_rejected | ✓ 2026-12-10 |
+| PRD-27 | With several directions for one application, each needs a `use`, unique ignoring case; across applications no `use` is needed | decision table | one direction; one per application; two soil without use; duplicate use (same, other case, extra space); same use in two applications | S::test_single_direction_needs_no_use, S::test_one_direction_per_application_needs_no_use, S::test_several_directions_each_need_a_use, S::test_unnamed_soil_direction_rejected_beside_other_application, S::test_several_directions_reject_duplicate_use, S::test_same_use_in_different_applications_accepted; D::test_duplicate_use_in_product_rejected, D::test_same_use_in_other_application_accepted, D::test_same_use_on_other_product_accepted | pre-QA |
+| PRD-28 | `use` may not be blank | boundary | `""`, `"   "` | S::test_use_rejects_blank; D::test_blank_use_rejected | pre-QA |
+| PRD-29 | `details` defaults to empty and is never null | — | omitted; null in table | S::test_details_default_to_empty; D::test_details_default_to_empty, D::test_details_cannot_be_null | pre-QA |
+| PRD-30 | Directions keep their order (`position`, unique per product, ≥ 0) | boundary | order kept; duplicate position; -1; same position on another product | C::test_directions_keep_their_order; D::test_directions_are_read_in_position_order, D::test_duplicate_position_rejected, D::test_negative_position_rejected, D::test_same_position_on_other_product_accepted | pre-QA |
+| PRD-31 | Every direction column is required in the table | equivalence | each column null | D::test_required_column | pre-QA |
+| PRD-32 | The table allows several unnamed directions (the rule is the schema's: it spans rows) | — | | D::test_several_unnamed_directions_allowed_in_database | pre-QA |
+
+### Deletes, replaces, and the API
+
+| ID | Rule | Technique | Cases | Tests | Mutation |
+|---|---|---|---|---|---|
+| PRD-40 | Deleting a product deletes its directions; deleting a direction keeps the product | — | | D::test_deleting_product_deletes_its_directions, D::test_deleting_direction_keeps_product, D::test_removing_direction_from_list_deletes_it, D::test_unknown_product_rejected | pre-QA |
+| PRD-41 | Replace swaps all fields and directions, even with the same or swapped uses, and leaves other products' directions alone | isolation | same directions, swapped uses, other product present | C::test_fill_existing_product_replaces_fields_and_directions, C::test_fill_existing_product_with_same_directions, C::test_fill_existing_product_with_swapped_uses; A::test_replace_keeps_other_products_directions | pre-QA |
+| PRD-42 | Round trip: API shape → rows → API shape is lossless | — | full product, additive without NPK, each frequency kind, application, details | C::test_full_product_round_trips, C::test_additive_without_npk_round_trips, C::test_frequency_maps_to_kind_and_days, C::test_as_needed_maps_to_kind_without_days, C::test_application_maps_to_its_column, C::test_details_map_to_their_column, C::test_read_includes_id_and_created_at; T::test_valid_product_round_trips; D::test_both_frequency_kinds_round_trip | pre-QA |
+| PRD-43 | `POST` returns 201 with the saved product; invalid → 422 and nothing saved; duplicate → 409; a conflict does not break later requests | — | | A::test_create_returns_201_with_saved_product, A::test_created_product_can_be_read_back, A::test_invalid_product_returns_422_and_saves_nothing, A::test_duplicate_brand_and_name_returns_409, A::test_create_works_after_a_conflict | pre-QA |
+| PRD-44 | `GET /products` is sorted by brand, then name, ignoring case, and includes directions | — | empty; mixed case | A::test_list_is_empty_at_first, A::test_list_is_sorted_by_brand_then_name_ignoring_case, A::test_list_includes_label_directions | pre-QA |
+| PRD-45 | `GET`, `PUT`, `DELETE` on an unknown id → 404; a non-integer id → 422 | — | | A::test_get_unknown_product_returns_404, A::test_get_with_non_integer_id_returns_422, A::test_replace_unknown_product_returns_404, A::test_delete_unknown_product_returns_404 | pre-QA |
+| PRD-46 | `PUT` keeps id and `created_at`; renaming into another product → 409 and nothing changes; own name in another case is fine; invalid body → 422 and nothing changes | decision table | | A::test_replace_returns_new_content_with_same_id_and_created_at, A::test_replaced_product_is_read_back, A::test_replace_with_unchanged_content_succeeds, A::test_replace_with_own_name_in_different_case_succeeds, A::test_replace_into_another_products_name_returns_409_and_keeps_product, A::test_replace_with_invalid_body_returns_422_and_keeps_product | pre-QA |
+| PRD-47 | `DELETE` returns 204 and removes only that product | isolation | | A::test_delete_returns_204_and_removes_product, A::test_delete_keeps_other_products | pre-QA |
+
+## Gaps
+
+None known. Mutation results are `pre-QA` (checked per commit, not recorded per rule); record a date when a rule's code next changes.
