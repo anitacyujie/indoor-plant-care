@@ -59,6 +59,12 @@ fastapi dev app/main.py     # http://127.0.0.1:8000/docs
 python -m pytest -v         # run the test suite
 ```
 
+Once per clone, from the repository root, turn on the pre-commit hook (it runs the tests and refuses `.env` files, database files, and API keys):
+
+```bash
+git config core.hooksPath .githooks
+```
+
 ## Design decisions
 
 ### Product
@@ -85,6 +91,8 @@ python -m pytest -v         # run the test suite
 
 ## Testing
 
+- **QA plans first:** [`docs/qa/`](docs/qa/README.md) states the QA goal, risks, and test levels, and has one test plan per feature that traces every rule to the tests that check it. Tests are written from the plan.
+- **Checklists:** [`docs/checklist.md`](docs/checklist.md) is run before every commit and when a feature is done; a git pre-commit hook runs its automatable part.
 - **Unit, database, and API tests** for every rule, including the edge cases at each boundary. Tests use a fresh in-memory database.
 - **Mutation testing:** every rule was checked by deliberately breaking the code and confirming that the test for that rule fails, not just any test. This found tests that passed for the wrong reason (their data was rejected by a different rule), rules no test could tell apart from redundant code, and real bugs: a CHECK that let NULL through, a replace that collided with a unique index, and a rename conflict that returned `500` instead of `409`. Automating this with mutmut inside Docker is planned.
 
@@ -117,8 +125,14 @@ backend/
   data/
     taxa.json          # reference list of genera and families, with sources
   migrations/          # Alembic migrations
+  tools/
+    precommit.py       # checks the pre-commit hook runs
   tests/               # one folder per feature, like app/
+.githooks/
+  pre-commit           # runs backend/tools/precommit.py
 docs/
+  qa/                  # QA strategy and one test plan per feature
+  checklist.md         # before every commit, and when a feature is done
   ideas.md             # backlog of deferred ideas and why they were deferred
 ```
 
