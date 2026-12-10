@@ -1,0 +1,16 @@
+#!/bin/sh
+# Runs the automatable part of docs/checklist.md before every commit.
+# Enable once per clone: git config core.hooksPath .githooks
+# Git for Windows runs this with its own sh, so it works from PowerShell too.
+
+root="$(git rev-parse --show-toplevel)"
+
+# The virtual environment's Python: Scripts/ on Windows, bin/ elsewhere.
+for candidate in "$root/backend/.venv/Scripts/python.exe" "$root/backend/.venv/bin/python"; do
+    if [ -x "$candidate" ]; then
+        exec "$candidate" "$root/backend/tools/precommit.py"
+    fi
+done
+
+echo "pre-commit: no virtual environment at backend/.venv; create it first (see CLAUDE.md)." >&2
+exit 1

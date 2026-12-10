@@ -168,16 +168,7 @@ Code, in `backend/app/label_reading/`: `reader.py` (prompt, model call, cost), `
 
 ## 6. Tests
 
-| File | Covers |
-|---|---|
-| `tests/products/test_product_schema.py` | Every validation rule, including boundaries |
-| `tests/products/test_product_table.py`, `tests/products/test_label_direction_table.py` | Every CHECK, unique index, and cascade |
-| `tests/products/test_product_conversion.py` | API shape to tables and back, including replacing directions |
-| `tests/products/test_products_api.py` | The five endpoints and their status codes |
-| `tests/label_reading/test_label_drafts.py` | LabelExtraction to draft: every gap becomes a problem, never a guess |
-| `tests/label_reading/test_label_reader.py`, `tests/label_reading/test_product_draft_api.py` | The model call and the draft endpoint, against a fake Claude client (no network, no cost) |
-
-Every rule was also checked by a targeted mutation: break the code, confirm the test for that rule fails, restore.
+The test plan, with every rule, its cases, the tests that check it, and its mutation result, is in [`docs/qa/products.md`](qa/products.md) (products) and [`docs/qa/label_reading.md`](qa/label_reading.md) (the AI draft).
 
 ## 7. Open questions and work in progress
 

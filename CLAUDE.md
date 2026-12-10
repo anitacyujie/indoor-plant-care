@@ -14,6 +14,8 @@ This is a portfolio project. The owner will put it on her resume and explain it 
 - After each change, explain what was done and why, so she can defend it in an interview.
 - Keep changes small and focused; one logical change per commit.
 - Testing is the owner's strength: she leads test design. Claude drafts tests and, before committing, lists every test with its cases for her review.
+- Tests are written from the QA plans in `docs/qa/` (strategy in `README.md`, one plan per feature). Before writing tests, add or update the rules in the feature's plan (id, technique, cases) for her review; record each mutation result there.
+- Run `docs/checklist.md` before every commit and again when a feature is done, and report each item as ✓, ✗, or n/a. The pre-commit hook (`.githooks/pre-commit`, enabled with `git config core.hooksPath .githooks`) runs the automatable part; never bypass it with `--no-verify`.
 - Never commit secrets. API keys and other config go in `.env` (git-ignored) and are read from environment variables. Keep a `.env.example` with placeholder values.
 - Run tests from `backend/` with the virtual environment active: `python -m pytest -v`.
 
@@ -62,7 +64,7 @@ This is a portfolio project. The owner will put it on her resume and explain it 
 ## Tech stack
 
 - Backend: Python + FastAPI, in `backend/`, virtual environment at `backend/.venv`, dependencies in `backend/requirements.txt` and `backend/requirements-dev.txt`
-- Code is packaged by feature: `backend/app/<feature>/` holds `schemas.py` (Pydantic), `models.py` (tables), and `router.py` (endpoints). Features: `products`, `label_reading`, `growing_media`, `taxa`. Shared pieces are in `app/core/` (config, database, shared types and columns, router helpers). Tests mirror this in `backend/tests/<feature>/`.
+- Code is packaged by feature: `backend/app/<feature>/` holds `schemas.py` (Pydantic), `models.py` (tables), and `router.py` (endpoints). Features: `products`, `label_reading`, `growing_media`, `taxa`. Shared pieces are in `app/core/` (config, database, shared types and columns, router helpers). Tests mirror this in `backend/tests/<feature>/`. Developer tools (e.g. the pre-commit checks) are in `backend/tools/`.
 - Validation: Pydantic schemas in each feature's `schemas.py`; shared types in `app/core/schemas.py`
 - LLM: Anthropic Python SDK (`anthropic`, pinned to 1.x), default model `claude-opus-5-5`, set by `LABEL_MODEL`. Config in `backend/app/core/config.py` from environment variables and the git-ignored `backend/.env` (template: `backend/.env.example`).
 - Database: SQLite to start, PostgreSQL later; SQLAlchemy 2.0 ORM (tables in each feature's `models.py`; `app/all_models.py` imports them all for Alembic), Alembic migrations in `backend/migrations/`
@@ -124,4 +126,5 @@ Later, only if time allows:
 - Group design agreed (see Data model).
 - Taxa list done: 72 genera in 31 families, each with a source; families checked with GBIF. Ctenanthe was left out until a source is found.
 - AI 1 in progress: `POST /products/draft` works with prompt `label-v6` and takes 1 to 4 photos of one product (form field `photos`). label-v6 starts `notes` with the analysis beyond the NPK totals (other nutrients and the forms printed under each, including nitrogen forms) in a fixed, parseable sentence, so it can later move to structured fields. Prompt versions have not yet been compared on the eval. The first eval case is a SUPERthrive Grow label (hydroponic, soil, foliar, and skipped directions on one label).
+- QA: strategy and per-feature test plans in `docs/qa/` (rules traced to tests; gaps: the AI 1 eval set, a test that released taxa ids are never removed); checklists in `docs/checklist.md`; pre-commit hook runs tests and refuses `.env`, database files, and keys.
 - Next: the AI 1 eval set, then severity-weighted scoring. Groups, pots, and the care log wait until step 7. Which label directions fit semi-hydro (likely the hydroponic ones) is decided with care plans.
