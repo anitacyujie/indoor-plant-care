@@ -1,6 +1,6 @@
 # Reference
 
-Signatures list the operation, request body, success status and result. A dash means no body. Configuration signatures show the default or credential requirement.
+Signatures list the operation, any parameters (`location:name:type:presence`), request body, success status and result. A dash means no body. Configuration signatures show the default or credential requirement.
 
 ## GET /health
 
@@ -35,7 +35,7 @@ Learn about [product](learn.md#product).
 ## GET /products/{product_id}
 
 ```contract
-GET /products/{product_id} - 200 ProductRead
+GET /products/{product_id} path:product_id:integer:required - 200 ProductRead
 ```
 
 Returns one record with its directions. The integer ID returns 404 if absent and 422 if malformed.
@@ -45,7 +45,7 @@ Learn about [product](learn.md#product).
 ## PUT /products/{product_id}
 
 ```contract
-PUT /products/{product_id} ProductCreate 200 ProductRead
+PUT /products/{product_id} path:product_id:integer:required ProductCreate 200 ProductRead
 ```
 
 Pass an integer ID and all [Product fields](product.md#1-shape-api). Replaces the directions and returns the updated record with the original ID and timestamp. Errors include 404 for an unknown ID, 409 for a name collision and 422 for invalid input.
@@ -55,7 +55,7 @@ Learn about [product](learn.md#product).
 ## DELETE /products/{product_id}
 
 ```contract
-DELETE /products/{product_id} - 204 -
+DELETE /products/{product_id} path:product_id:integer:required - 204 -
 ```
 
 Deletes the record and its directions by integer ID. Returns no body. An unknown ID returns 404. Invalid input returns 422.
@@ -95,7 +95,7 @@ Learn about [growing medium](learn.md#growing-medium).
 ## GET /growing-media/{medium_id}
 
 ```contract
-GET /growing-media/{medium_id} - 200 GrowingMediumRead
+GET /growing-media/{medium_id} path:medium_id:integer:required - 200 GrowingMediumRead
 ```
 
 Returns the recipe for an integer ID. An unknown ID returns 404. Invalid input returns 422.
@@ -105,7 +105,7 @@ Learn about [growing medium](learn.md#growing-medium).
 ## PUT /growing-media/{medium_id}
 
 ```contract
-PUT /growing-media/{medium_id} GrowingMediumCreate 200 GrowingMediumRead
+PUT /growing-media/{medium_id} path:medium_id:integer:required GrowingMediumCreate 200 GrowingMediumRead
 ```
 
 Pass the integer ID and [complete recipe](#post-growing-media). Returns the replacement including its components. Errors include 404 for an unknown ID, 409 for a name collision and 422 for invalid input.
@@ -115,7 +115,7 @@ Learn about [growing medium](learn.md#growing-medium).
 ## DELETE /growing-media/{medium_id}
 
 ```contract
-DELETE /growing-media/{medium_id} - 204 -
+DELETE /growing-media/{medium_id} path:medium_id:integer:required - 204 -
 ```
 
 Deletes a recipe and its components by integer ID. Returns no body. An unknown ID returns 404. Invalid input returns 422.

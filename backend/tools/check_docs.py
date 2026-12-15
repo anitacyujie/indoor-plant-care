@@ -8,8 +8,10 @@ import re
 import subprocess
 import sys
 import tempfile
-from dataclasses import dataclass
 from contextlib import redirect_stdout
+from copy import deepcopy
+from dataclasses import dataclass
+from html.parser import HTMLParser
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import unquote, urlsplit
@@ -34,7 +36,6 @@ LEARN = "docs/learn.md"
 GUIDES = "docs/guides.md"
 INDEX = "docs/urls.txt"
 MD = MarkdownIt("commonmark", {"html": True}).enable("table")
-ALIAS = re.compile(r'<a name="([^"]+)">')
 BASE = "http://127.0.0.1:8000"
 
 
@@ -55,11 +56,21 @@ def shape(schema):
     return schema.get("type", "object")
 
 
+def parameter_signature(parameter):
+    presence = "required" if parameter.get("required") else "optional"
+    return ":".join([parameter["in"], parameter["name"], shape(parameter["schema"]), presence])
+
+
 def http_contracts():
     spec = app.openapi()
     result = {}
     for path, operations in spec["paths"].items():
         for method, op in operations.items():
+            if method not in {"get", "put", "post", "delete", "patch", "options", "head", "trace"}:
+                continue
+            parameters = {(p["in"], p["name"]): p for p in
+                          operations.get("parameters", []) + op.get("parameters", [])}
+            inputs = [parameter_signature(parameters[key]) for key in sorted(parameters)]
             name = f"{method.upper()} {path}"
             body = op.get("requestBody", {}).get("content", {})
             request = "-"
@@ -73,7 +84,7 @@ def http_contracts():
             status, response = next((k, v) for k, v in op["responses"].items()
                                     if k.startswith("2"))
             output = shape(response["content"]["application/json"]["schema"]) if "content" in response else "-"
-            result[name] = f"{name} {request} {status} {output}"
+            result[name] = " ".join([name, *inputs, request, status, output])
 
     return result
 
@@ -119,14 +130,30 @@ def slug(text):
     return re.sub(r"[^\w -]", "", text.lower()).replace(" ", "-")
 
 
+class HtmlDestinations(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.links = []
+        self.aliases = set()
+
+    def handle_starttag(self, tag, attrs):
+        for key, value in attrs:
+            if key in {"href", "src"} and value is not None:
+                self.links.append((self.line + self.getpos()[0] - 1, value))
+            elif value and (key == "id" or (tag == "a" and key == "name")):
+                self.aliases.add(value)
+
+    def read(self, content, line):
+        self.reset()
+        self.line = line
+        self.feed(content)
+        self.close()
+
+
 def parse(path, text):
     tokens = MD.parse(text)
-    headings, aliases, blocks, links, prose = {}, set(), [], [], []
-
-    def read_html(content, line):
-        aliases.update(ALIAS.findall(content))
-        links.extend((line, s) for s in re.findall(r'(?:href|src)="([^"]+)"', content))
-
+    headings, blocks, links, prose = {}, [], [], []
+    html = HtmlDestinations()
     for i, token in enumerate(tokens):
         line = token.map[0] + 1 if token.map else 0
         if token.type == "heading_open":
@@ -140,7 +167,7 @@ def parse(path, text):
         if token.type in ("fence", "code_block"):
             blocks.append((line, token.info.strip(), token.content.strip()))
         if token.type == "html_block":
-            read_html(token.content, line)
+            html.read(token.content, line)
         if token.type != "inline":
             continue
         target = None
@@ -153,9 +180,11 @@ def parse(path, text):
             elif child.type == "image":
                 links.append((line, child.attrGet("src")))
             elif child.type == "html_inline":
-                read_html(child.content, line)
-            elif child.type in ("code_inline", "text") and tokens[i-1].type != "heading_open":
+                html.read(child.content, line)
+            elif child.type in ("code_inline", "text"):
                 prose.append((line, child.content, target))
+    links.extend(html.links)
+    aliases = html.aliases
     require(not aliases.intersection(headings), f"{path}: conflicting alias")
     urls = {path} | {f"{path}#{s}" for s in set(headings) | aliases}
     return Page(headings, blocks, links, prose, urls)
@@ -212,7 +241,27 @@ def check_entries(parsed):
                         require(dest == home, f"{path}:{line} link concept {term}")
 
 
+def check_tasks(parsed):
+    guide = parsed[GUIDES]
+    starts = [h.line for h in guide.headings.values() if h.tag == "h2"]
+    require(starts, "missing guide tasks")
+    for start, end in zip(starts, starts[1:] + [sys.maxsize]):
+        require(any(start < line < end and kind == "python" and code
+                    for line, kind, code in guide.blocks),
+                f"{GUIDES}:{start} missing runnable example")
+    readme = parsed["README.md"]
+    start = readme.headings["quick-start"].line
+    end = readme.headings["project"].line
+    require(any(start < line < end and kind == "python" and code
+                for line, kind, code in readme.blocks), "missing quick start example")
+
+
+def check_origin(request):
+    require(str(request.url).startswith(BASE + "/"), f"wrong example origin: {request.url}")
+
+
 def run_examples(parsed):
+    check_tasks(parsed)
     with tempfile.TemporaryDirectory() as tmp:
         engine = database.create_db_engine("sqlite:///" + Path(tmp, "test.db").as_posix())
         database.Base.metadata.create_all(engine)
@@ -227,13 +276,11 @@ def run_examples(parsed):
         app.dependency_overrides.update({database.get_session: session, get_anthropic_client: offline})
         try:
             with TestClient(app, base_url=BASE) as client, redirect_stdout(io.StringIO()):
+                client.event_hooks["request"].append(check_origin)
                 with patch("httpx.get", client.get), patch("httpx.post", client.post), \
                         patch("socket.socket.connect", side_effect=ValueError("network disabled")):
                     for path, page in parsed.items():
                         blocks = page.blocks
-                        if path in ("README.md", GUIDES):
-                            require(any(kind == "python" for _, kind, _ in blocks),
-                                    f"{path}: missing runnable example")
                         for line, kind, code in blocks:
                             location = f"{path}:{line}"
                             try:
@@ -274,6 +321,9 @@ def expect_failure(label, pages, previous, reason):
 
 def mutations(pages, urls):
     cases = [
+        ("port", "README.md", "8000/health", "8888/health", "wrong example origin"),
+        ("heading", GUIDES, "# Guides", "# Guides\n\n### Call `GET /health`", "link GET"),
+        ("HTML", LEARN, "# Learn", "# Learn\n\n<a href='missing.md'>link</a>", "broken link"),
         ("bad payload", "docs/product.md", '"npk":', '"unknown":', "example:"),
         ("bad example", "README.md", '== {"status": "ok"}', "== {}", "example:"),
         ("signature", REF, "200 object", "201 object", "expected"),
@@ -293,7 +343,19 @@ def mutations(pages, urls):
         expect_failure(label, {**pages, path: changed}, urls if label == "alias" else set(), reason)
     remaining = {k: v for k, v in pages.items() if k != "docs/qa/tooling.md"}
     expect_failure("page deletion", remaining, urls, "removed URLs")
-    print(f"{len(cases)+1} negative checks passed")
+    without_last = pages[GUIDES].rsplit("```python", 1)[0]
+    expect_failure("missing guide example", {**pages, GUIDES: without_last}, set(),
+                   "missing runnable example")
+    for field in ("type", "required"):
+        spec = deepcopy(app.openapi())
+        param = spec["paths"]["/products/{product_id}"]["get"]["parameters"][0]
+        if field == "type":
+            param["schema"]["type"] = "string"
+        else:
+            param["required"] = False
+        with patch.object(app, "openapi", return_value=spec):
+            expect_failure(field, pages, set(), "expected GET /products/{product_id}")
+    print(f"{len(cases)+4} negative checks passed")
 
 
 def main():

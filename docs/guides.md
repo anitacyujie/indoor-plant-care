@@ -1,6 +1,6 @@
 # Guides
 
-## Register a Product
+## Register a [Product](learn.md#product)
 
 Save one synthetic [Product](learn.md#product) and print its ID.
 
@@ -26,7 +26,7 @@ assert response.status_code == 201, response.text
 print(response.json()["id"])
 ```
 
-## Save a Growing medium
+## Save a [Growing medium](learn.md#growing-medium)
 
 Save a [Growing medium](learn.md#growing-medium) and print its recipe.
 
