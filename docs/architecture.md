@@ -1,0 +1,50 @@
+# Workspace architecture proposal
+
+Keep FastAPI, SQLAlchemy, Alembic and SQLite for the first release. Reassess storage if measured contention or hosting requires it. Keep the existing products, growing_media and taxa modules. Plan to disable label reading in private and demo installations for v0.1. Verify the default application cannot invoke the reader and use an isolated mock for existing draft tests. Verify that before exposing any routes publicly.
+
+## Interfaces and ownership
+
+| Module | Interface | Responsibility |
+|---|---|---|
+| Products | register, eligible, archive | Validate supplied directions, separate personal defaults and provide immutable event values |
+| Pots | create, list, timeline | Stable IDs, scope checks, deterministic order and paged history |
+| Care | record, undo, summarize | One transaction per submission, event effects, corrections and date calculations |
+
+Routes validate input and obtain identity on the server. The application resolves the workspace before any lookup. Existing ID-only queries and global uniqueness rules need review before deployment. Never accept a browser-supplied owner as proof of access.
+
+## Proposed write path
+
+1. Send a request ID, action, occurrence time, distinct pot IDs and expected versions, plus product and actual amount when applicable.
+2. Within the workspace, check the request ID and payload fingerprint before freshness checks. Return the prior outcome for a matching retry and reject conflicting reuse.
+3. Validate the product and all targets. Store one operation, one event per pot and product snapshots. Check every conditional update count. Roll back the entire transaction on stale versions or failure.
+4. Derive row summaries from effective events ordered by occurrence time. Preserve entry time separately. Undo targets the operation and preserves unrelated later writes. A failed save leaves the selection available for retry.
+
+## Data and migration
+
+Use stable pot IDs and workspace-scoped request uniqueness. Preserve existing product IDs and directions during migration. New personal dose and archive fields start empty. Snapshot the actual amount, units and product identity. Reject deletion that would erase referenced history. Keep legacy unknown products confined to import.
+
+Use separate credentials, sessions, databases, file stores and backups for demo and private installations. Fail closed on missing configuration. Use synthetic fixtures for both sides of isolation tests. Verify restore before cutover. See [QA](qa/workspace.md).
+
+## Product and batch decisions
+
+Keep brand and name on the product. A formulation version belongs to one product. Retain a version reference and a historical snapshot on each use. Scope named personal doses to a formulation version, independent of label directions. Snapshot the selected version on use. Switch versions without carrying a stale dose across. Use role for care dates. Legacy additive records do not establish physical form. Never infer missing doses from current defaults.
+
+Store one shared choice per submission and independent per-pot events. A correction targets one event and preserves its batch provenance. Recompute only the affected history. No purchase or stock ledger.
+
+## Corrections, access and retention
+
+Authenticate a single owner on the private installation. Check access on reads and writes, including restore and export. Keep public registration out of v0.1. For a backdated entry, allow explicit selection of an archived product or formulation without changing its status.
+
+For migration, map each existing product and its directions to an initial formulation. Preserve identifiers and order. Test label draft completeness separately from manual entry.
+
+Batch undo must check for edits again at confirmation. Present the current affected count and modified count. Never restore an old list snapshot. Recompute the latest eligible product by occurrence time and the dose by the selected version's default.
+
+For explicit care-event deletion use a server deletion timestamp. Deny restore at or after expiry even when cleanup runs late. Plan retry-safe cleanup of expired event details, including dependent revisions and copied snapshots. Preserve unrelated batch members. Avoid retaining deleted content in retry responses. See [ADR 0005](adr/0005-care-event-retention.md). Database cleanup cannot erase pre-existing external backups. Backup retention and reconciliation on recovery require a separate operational policy before production use.
+
+## Decision records
+
+- [Record care per pot](adr/0001-pot-as-care-unit.md)
+- [Preserve product details at the time of use](adr/0002-product-snapshots.md)
+- [Isolate the demo from personal records](adr/0003-separate-deployments.md)
+- [Version formulations within a product](adr/0004-formulation-versions.md)
+- [Limit recovery of deleted care events to 30 days](adr/0005-care-event-retention.md)

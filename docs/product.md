@@ -1,6 +1,8 @@
 # Product
 
-A **product** is a fertilizer or care product as its label describes it: who makes it, what it contains, and how the label says to use it. Products are shared, non-personal reference data; how a particular user feeds a particular group belongs to a care plan (not built yet).
+> Current API rules. [W01](qa/workspace.md) proposes optional NPK and directions for manual registration. Supplied values still require validation.
+
+A **product** is a fertilizer or care product as its label describes it: who makes it, what it contains, and how the label says to use it. A personal dose is separate from label directions.
 
 This document covers the whole Product feature: the API shape, the validation rules, the tables, the endpoints, and the AI draft from a label photo.
 
@@ -81,7 +83,7 @@ All objects reject unknown fields, so a typo such as `"dilutoin"` is an error ra
 
 **Frequency is a discriminated union.** `kind` decides which shape applies, like a sealed interface with three records in Java. "Every watering" and "as needed" are not a number of days, so each is its own kind instead of `days: null`. `as_needed` exists because some directions print no schedule (a leaf spray for deficient plants); without it the user would have to invent one.
 
-**Each direction says how it is applied.** A care plan will offer only the directions that fit its group's growing medium (soil directions for a soil mix, hydroponic ones for semi-hydro or water). Free text in `use` cannot be matched reliably, so `application` is a fixed list. Foliar sprays can go on any group.
+**Each direction says how it is applied.** The application field distinguishes soil, hydroponic and foliar directions.
 
 **Flat list, grouped in the UI.** The API keeps one list of directions, each with its `application`, rather than nesting them under `soil` / `hydroponic` / `foliar`. It matches the table (one row per direction), keeps the label's order, and correcting a wrong application is one field instead of moving the direction between lists. Grouping for display is the UI's job.
 
@@ -170,8 +172,8 @@ Code, in `backend/app/label_reading/`: `reader.py` (prompt, model call, cost), `
 
 The test plan, with every rule, its cases, the tests that check it, and its mutation result, is in [`docs/qa/products.md`](qa/products.md) (products) and [`docs/qa/label_reading.md`](qa/label_reading.md) (the AI draft).
 
-## 7. Open questions and work in progress
+## 7. Deferred work
 
-- **Eval set**: real label photos with owner-checked answers, measuring per-field accuracy, cost, and latency by prompt version and model. The first case is SUPERthrive Grow (hydroponic, soil, foliar, and skipped directions on one label). Its foliar wording is also a prompt example for `details`, so other labels are needed to measure that field fairly.
+- Label evaluation is deferred. See the [scope decision](PRD.md#deferred-label-scanning).
 - **Which directions fit semi-hydro** (likely the hydroponic ones) is decided with care plans, not here.
 - **Deferred**: NPK soft warnings, w/w vs. w/v basis for liquids (needed for dose math), secondary nutrients and micronutrients as fields, keeping the upper end of a range, optimistic locking for concurrent edits, per-field error locations for list-wide rules. See `docs/ideas.md`.

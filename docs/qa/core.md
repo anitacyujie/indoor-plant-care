@@ -1,6 +1,6 @@
 # Test plan: Core and migrations
 
-Code: `backend/app/core/`, `backend/app/main.py`, `backend/migrations/`. Tests: `backend/tests/core/`, `backend/tests/test_main.py`, `backend/tests/test_migrations.py`. Design: CLAUDE.md Conventions.
+Code: `backend/app/core/`, `backend/app/main.py`, `backend/migrations/`. Tests: `backend/tests/core/`, `backend/tests/test_main.py`, `backend/tests/test_migrations.py`. Design: [repository conventions](../../AGENTS.md#conventions).
 
 ## Goal
 

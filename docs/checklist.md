@@ -37,7 +37,7 @@ The hook uses the virtual environment's Python (`backend/.venv`), so create that
 
 **Docs**
 - [ ] The feature doc (e.g. `docs/product.md`) matches the behaviour.
-- [ ] CLAUDE.md "Current status" is updated if the change finished or changed something listed there.
+- [ ] README status is updated if the change finished or changed something listed there.
 - [ ] Deferred ideas went to `docs/ideas.md`.
 - [ ] The owner got an explanation of what was done and why.
 
@@ -50,4 +50,4 @@ The hook uses the virtual environment's Python (`backend/.venv`), so create that
 - [ ] README status and data model are updated.
 - [ ] The feature works end to end in a running app (demoable), not only in tests.
 - [ ] AI features: an eval run is recorded with prompt version, model, per-field accuracy, cost, and latency.
-- [ ] CLAUDE.md "Current status" and "Next" are updated.
+- [ ] README status and roadmap are updated.

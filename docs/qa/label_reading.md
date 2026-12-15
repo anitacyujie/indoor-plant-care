@@ -1,5 +1,7 @@
 # Test plan: Label reading (AI 1)
 
+See the [v0.1 QA plan](workspace.md) for proposed changes. Label reading remains regression coverage only.
+
 Feature doc: [`docs/product.md` §5](../product.md#5-ai-draft-from-a-label-photo). Code: `backend/app/label_reading/`. Tests: `backend/tests/label_reading/`.
 
 ## Goal
@@ -8,11 +10,11 @@ A label photo becomes a product **draft** that is never saved by itself, never c
 
 There are two kinds of checks, with different jobs:
 - **Unit tests** (fake Claude client, no network, no cost) check the code: the request, the error mapping, the cost, and how an extraction becomes a draft.
-- **The eval** (real model, run by hand) checks the model: how often each field is read correctly from real photos, by prompt version and model.
+- **The deferred eval** (real model, run by hand) checks the model: how often each field is read correctly from real photos, by prompt version and model.
 
 ## Scope
 
-In: `LabelExtraction`, `draft_from_extraction`, `read_label` (request, response handling, errors, cost, logging), `POST /products/draft`, and the eval.
+In: `LabelExtraction`, `draft_from_extraction`, `read_label` (request, response handling, errors, cost, logging), `POST /products/draft`, with the live eval deferred.
 Out: saving the confirmed draft (that is `POST /products`, see [`products.md`](products.md)); the UI.
 
 ## Risks
@@ -83,4 +85,4 @@ These are instructions in the prompt. A unit test can only check that the prompt
 
 ## Gaps
 
-- **Eval set (LR-E1 to LR-E5):** not built yet. Next step of the roadmap. Each eval case needs a photo, an owner-checked expected extraction, and per-field scoring; each run records prompt version, model, accuracy, cost, and latency. It gets its own section in this plan when it is designed.
+- **Eval set (LR-E1 to LR-E5):** deferred beyond v0.1. Each eval case needs a photo, an owner-checked expected extraction, and per-field scoring; each run records prompt version, model, accuracy, cost, and latency. It gets its own section in this plan when it is designed.

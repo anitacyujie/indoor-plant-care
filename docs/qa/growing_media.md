@@ -1,6 +1,6 @@
 # Test plan: Growing media
 
-Code: `backend/app/growing_media/`. Tests: `backend/tests/growing_media/`. Design: CLAUDE.md, "GrowingMedium" under Data model.
+Code: `backend/app/growing_media/`. Tests: `backend/tests/growing_media/`. A medium has a unique name, a growing method and components measured in parts.
 
 ## Goal
 

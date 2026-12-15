@@ -1,5 +1,7 @@
 # QA strategy
 
+See the [v0.1 QA plan](workspace.md) for proposed changes. Label reading remains regression coverage only.
+
 This folder is the test plan for the project. It says what "good enough to ship" means, which risks matter most, and how each one is tested. Tests are written from these documents, not the other way round.
 
 - `README.md` (this file): goal, risks, test levels, techniques, entry and exit criteria, and the workflow.
@@ -13,7 +15,7 @@ In particular:
 
 1. **No bad data is saved.** Every validation rule in a Pydantic schema is checked at the boundary values, and every rule the database repeats (CHECK, unique index, foreign key, cascade) is checked against the table directly, without the schema in front of it.
 2. **AI only drafts.** Nothing the model returns is saved without the user confirming it; a missing or unreadable value becomes a problem for the user, never a guess.
-3. **History does not change.** Editing a care plan never changes past logs (from roadmap step 2).
+3. **History does not change.** Editing a care plan never changes past logs.
 4. **The database schema matches the models.** Migrations produce exactly the tables, CHECK constraints and indexes the models declare.
 5. **No secrets in git.** API keys stay in the git-ignored `.env`.
 
@@ -23,9 +25,9 @@ In particular:
 
 | In scope now | Out of scope for now (and when it comes in) |
 |---|---|
-| Backend: schemas, tables, conversions, API endpoints | Frontend and end-to-end flows (roadmap steps 4 and 6, Playwright) |
-| AI label reading against a fake Claude client | Load and performance testing (after deployment, step 8) |
-| AI accuracy on real label photos (eval, run by hand) | Security testing beyond secrets and input validation |
+| Backend: schemas, tables, conversions, API endpoints | Frontend and end-to-end flows |
+| AI label reading against a fake Claude client | Load and performance testing (after deployment) |
+| Draft validation with missing fields | Live label evaluation (deferred) |
 | Migrations and the reference data (`taxa.json`) | Multi-user and access control (single user, no accounts) |
 
 ## 3. Risks
@@ -36,7 +38,7 @@ Ranked by how much harm they would do and how likely they are. Each feature plan
 |---|---|---|---|
 | R1 | Invalid data is saved (a fertilizer without NPK, a negative dose) | Wrong feeding advice later; data hard to clean up | Schema tests at boundaries + table tests for every CHECK |
 | R2 | A rule exists in the schema but not in the database, or the other way round | Data written outside the API (migrations, scripts) breaks the rules | Table tests that bypass the schema; migration comparison test |
-| R3 | The AI fills in a value the label does not show | The user trusts a made-up dose | Draft tests: every empty field becomes a problem; eval measures accuracy |
+| R3 | The AI fills in a value the label does not show | The user trusts a made-up dose | Draft tests: check missing fields against the current draft contract |
 | R4 | An update damages other rows (replacing one product's directions touches another's) | Silent data loss | "Keeps other rows" tests for every replace and delete |
 | R5 | Migrations drift from the models | Production database differs from what tests use | `test_migrations_match_models*` |
 | R6 | A secret is committed | Leaked API key, cost | Pre-commit hook (`docs/checklist.md`) |
@@ -53,8 +55,8 @@ Ranked by how much harm they would do and how likely they are. Each feature plan
 | API | Endpoints, status codes, nothing saved on error, other rows untouched | `tests/<feature>/test_*_api.py` | in-memory SQLite (`client` fixture) |
 | AI (unit) | Prompt and request shape, error mapping, cost, draft building | `tests/label_reading/` | fake Claude client (`fake_anthropic.py`), no network, no cost |
 | Migration | Migrations match the models, including CHECKs and expression indexes; downgrade | `tests/test_migrations.py` | temporary SQLite file |
-| Eval | AI accuracy per field, cost, latency, by prompt version and model | `backend/evals/` (planned) | real model, run by hand |
-| End to end | Main user flows through the UI | planned (step 6) | full stack |
+| Eval | AI accuracy per field, cost, latency, by prompt version and model | `backend/evals/` (deferred) | real model, run by hand |
+| End to end | Main user flows through the UI | planned | full stack |
 
 Each level checks what only it can: a table test proves the database rejects bad rows on its own, so it inserts rows directly instead of going through the schema; an API test proves the wiring, so it does not repeat every schema boundary.
 
