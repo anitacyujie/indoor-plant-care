@@ -4,6 +4,7 @@ See the [v0.1 QA plan](workspace.md) for proposed changes. Label reading remains
 
 This folder is the test plan for the project. It says what "good enough to ship" means, which risks matter most, and how each one is tested. Tests are written from these documents, not the other way round.
 
+- [Documentation checks](documentation.md) cover executable examples, entries and navigation.
 - `README.md` (this file): goal, risks, test levels, techniques, entry and exit criteria, and the workflow.
 - `<feature>.md`: one test plan per feature, listing every rule with the test that checks it.
 
@@ -28,7 +29,7 @@ In particular:
 | Backend: schemas, tables, conversions, API endpoints | Frontend and end-to-end flows |
 | AI label reading against a fake Claude client | Load and performance testing (after deployment) |
 | Draft validation with missing fields | Live label evaluation (deferred) |
-| Migrations and the reference data (`taxa.json`) | Multi-user and access control (single user, no accounts) |
+| Migrations and the reference data (`taxa.json`) | Multi-user access. For planned owner checks see [W24](workspace.md). |
 
 ## 3. Risks
 

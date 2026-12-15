@@ -1,6 +1,6 @@
 # Test plan: Products
 
-> Current API rules. [W01](workspace.md) proposes optional NPK and directions for manual registration. Supplied values still require validation.
+> Current API rules. See [W01](workspace.md) for the planned changes to manual registration.
 
 Feature doc: [`docs/product.md`](../product.md). Code: `backend/app/products/`. Tests: `backend/tests/products/`.
 

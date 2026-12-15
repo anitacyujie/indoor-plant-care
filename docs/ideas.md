@@ -60,7 +60,7 @@ Group concepts below are exploratory. The unit of care is a pot.
 
 ### Environment conditions per group (e.g., humidity)
 Plants in the same family can need different humidity (Philodendron and Anthurium more than Monstera and pothos), which is one reason groups are defined by care rather than taxonomy. Plans and logs cover care actions (fertilize, repot, water), not conditions.
-- **Idea:** a target humidity range (and maybe light) on each group, shown alongside its plans.
+- **Idea:** a target humidity range on each group, shown alongside its plans.
 - **When:** after the core works.
 
 ### Copy a group
@@ -94,6 +94,8 @@ Users run controlled experiments with their own plants, e.g. two plants of the s
 - **Scope:** A first version could be single-user only (no aggregation).
 
 ## Testing
+
+<a name="automated-mutation-testing-with-mutmut-roadmap-step-3"></a>
 
 ### Automated mutation testing with mutmut
 So far every test was verified by hand: break the code with a targeted change, confirm the test fails, restore. These scripts are not kept in the repo. Automate it once Docker exists.

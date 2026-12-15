@@ -1,53 +1,61 @@
+<a name="plant-care-guide"></a>
+
 # Indoor Plant Care
 
-A FastAPI backend for indoor plant care. The next milestone is a mobile workflow for recording care as you walk from pot to pot.
+[Quick start](#quick-start) · [Learn](docs/learn.md) · [Guides](docs/guides.md) · [Reference](docs/reference.md)
 
-## What works today
+<a name="run-locally"></a>
+<a name="tech-stack"></a>
 
-Create, edit and delete products and growing media in SQLite. Explore the API in Swagger UI. The repository also includes a sourced reference list of 72 genera across 31 families.
+## Quick start
 
-The [current product API](docs/product.md) requires NPK for fertilizers and at least one label direction for every product. Its optional photo endpoint sends images to an external model when configured. Local CRUD and the test suite need no model key.
+Run the local API and get a successful [health check](docs/learn.md#health-check). Start in the repository root with Python 3.13.
 
-## Planned for v0.1
+1. Create the environment.
 
-Register products manually, find pots in one list, record care across selected pots and undo mistakes. Quick registration will ask for brand, product name, role and physical form. A personal dose is optional. Label scanning will be disabled for this release.
-
-- [Product requirements](docs/PRD.md) · [Spec #2 and implementation tickets](https://github.com/anitacyujie/indoor-plant-care/issues/2) · [Roadmap](docs/roadmap.md)
-- [Glossary](GLOSSARY.md) · [Architecture and decisions](docs/architecture.md)
-- [QA strategy](docs/qa/README.md) · [Proposed v0.1 cases](docs/qa/workspace.md) · [Commit checklist](docs/checklist.md)
-
-## API
-
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET` | `/health` | Health check |
-| `POST` | `/products/draft` | Draft from 1–4 photos of one label. Live calls may incur charges. |
-| `POST` | `/products` | Create a product: `201`, `409` if brand and name already exist, `422` if invalid |
-| `GET` | `/products` | List products, sorted by brand then name, ignoring case |
-| `GET` | `/products/{id}` | Get one product, `404` if not found |
-| `PUT` | `/products/{id}` | Replace a product, including all label directions |
-| `DELETE` | `/products/{id}` | Delete a product and its label directions: `204` |
-| `POST` `GET` `PUT` `DELETE` | `/growing-media`, `/growing-media/{id}` | The same five operations for growing media; `409` on a duplicate name |
-
-Interactive docs are served at `/docs` once the server is running.
-
-## Run locally
-
-From the repository root with Python 3.13 and PowerShell, run
-
-```powershell
-git config core.hooksPath .githooks
+```shell
 cd backend
 python -m venv .venv
-.venv\Scripts\Activate.ps1
+```
+
+2. Activate it with `.venv\Scripts\Activate.ps1` in PowerShell or `source .venv/bin/activate` in Bash. Install the dependencies, migrate the local database and start FastAPI.
+
+```shell
 python -m pip install -r requirements-dev.txt
 alembic upgrade head
 fastapi dev app/main.py
 ```
 
-On macOS or Linux, activate with `source .venv/bin/activate`. Open [Swagger UI](http://127.0.0.1:8000/docs) or check that [/health](http://127.0.0.1:8000/health) returns `{"status":"ok"}`. Keep this development server local.
+3. In a second terminal, run the following Python with the same environment. It calls [`GET /health`](docs/reference.md#get-health). You can also open [Swagger UI](http://127.0.0.1:8000/docs).
 
-Stop the server and run `python -m pytest -q` in the activated backend environment. The commit hook runs the suite and checks staged files for credentials and databases.
+```python
+import httpx
+
+response = httpx.get("http://127.0.0.1:8000/health")
+response.raise_for_status()
+assert response.json() == {"status": "ok"}
+print(response.json())
+```
+
+<a name="data"></a>
+<a name="data-model"></a>
+<a name="design-decisions"></a>
+<a name="development-notes"></a>
+<a name="engineering"></a>
+<a name="product"></a>
+<a name="project-history"></a>
+<a name="project-structure"></a>
+<a name="roadmap"></a>
+<a name="testing"></a>
+<a name="api"></a>
+
+## Project
+
+Keep the development server local. See [current API behavior](docs/reference.md) and the [planned v0.1 workflow](docs/PRD.md#v01-workflow).
+
+- [Requirements](docs/PRD.md) · [Spec and tickets](https://github.com/anitacyujie/indoor-plant-care/issues/2) · [Roadmap](docs/roadmap.md)
+- [Glossary](GLOSSARY.md) · [Architecture and decisions](docs/architecture.md) · [Product internals](docs/product.md)
+- [QA strategy](docs/qa/README.md) · [Documentation checks](docs/qa/documentation.md) · [Contributor checklist](docs/checklist.md) · [Agent instructions](AGENTS.md)
 
 ## License
 

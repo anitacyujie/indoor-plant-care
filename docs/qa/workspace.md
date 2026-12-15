@@ -1,6 +1,6 @@
 # Workspace v0.1 QA plan
 
-Draft for owner review. [Requirements](../PRD.md) and [existing product rules](products.md). All tests below are proposed. Mutation results pending.
+Draft for owner review. [Requirements](../PRD.md#v01-workflow) and [existing product rules](products.md). All tests below are proposed. Mutation results pending.
 
 When implementing W01, replace invalid API fixtures that rely on absent NPK or empty directions with malformed supplied data, such as partial NPK. Keep rollback coverage.
 

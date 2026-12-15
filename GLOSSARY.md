@@ -14,7 +14,7 @@ One action on one **Pot** at the time it happened. A single event can affect sev
 One submission affecting several pots. Each **Pot** retains its own **Care event**.
 
 **Product**:
-A registered fertilizer or supplement. Archiving stops future selection while preserving past use.
+A registered fertilizer or supplement. See [selection and backdating](docs/PRD.md#v01-decisions-after-review).
 
 **Product role**:
 The purpose of a **Product** in care, either primary fertilizer or supplement.

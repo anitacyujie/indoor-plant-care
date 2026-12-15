@@ -1,6 +1,6 @@
 # Workspace architecture proposal
 
-Keep FastAPI, SQLAlchemy, Alembic and SQLite for the first release. Reassess storage if measured contention or hosting requires it. Keep the existing products, growing_media and taxa modules. Plan to disable label reading in private and demo installations for v0.1. Verify the default application cannot invoke the reader and use an isolated mock for existing draft tests. Verify that before exposing any routes publicly.
+Keep FastAPI, SQLAlchemy, Alembic and SQLite for the first release. Reassess storage if measured contention or hosting requires it. Keep the existing products, growing_media and taxa modules. Follow the [scanning decision](PRD.md#deferred-label-scanning). Verify reader isolation with the [release tests](qa/workspace.md).
 
 ## Interfaces and ownership
 
