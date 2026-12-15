@@ -58,9 +58,9 @@ Each **label direction** is one dose and how often to apply it, in the units pri
 |---|---|---|
 | `application` | `soil` / `hydroponic` / `foliar` | Required. How the direction is applied: watering plants in soil, a hydroponic or semi-hydro reservoir, or a leaf spray |
 | `amount` | number | Greater than 0 |
-| `amount_unit` | `ml` / `g` / `tsp` / `tbsp` | |
+| `amount_unit` | `ml` / `g` / `tsp` / `tbsp` / `fl_oz` / `cup` / `pump` / `drop` | |
 | `water_volume` | number | Greater than 0 |
-| `water_unit` | `L` / `gal` | |
+| `water_unit` | `L` / `gal` / `qt` / `pt` / `cup` / `fl_oz` | |
 | `frequency` | `{"kind": "interval", "days": N}`, `{"kind": "every_watering"}`, or `{"kind": "as_needed"}` | `days` is a whole number greater than 0, and only allowed for `interval`. A `foliar` direction cannot be `every_watering` |
 | `use` | text or `null` | What the direction is for, e.g. "maintenance" |
 | `details` | text | Optional, defaults to `""`. The rest of the instruction as printed, e.g. "for the first 2 or 3 waterings" |

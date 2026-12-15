@@ -48,17 +48,17 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def shape(schema):
+def schema_type_name(schema):
     if "$ref" in schema:
         return schema["$ref"].split("/")[-1].removesuffix("-Input").removesuffix("-Output")
     if schema.get("type") == "array":
-        return f"list[{shape(schema['items'])}]"
+        return f"list[{schema_type_name(schema['items'])}]"
     return schema.get("type", "object")
 
 
 def parameter_signature(parameter):
     presence = "required" if parameter.get("required") else "optional"
-    return ":".join([parameter["in"], parameter["name"], shape(parameter["schema"]), presence])
+    return ":".join([parameter["in"], parameter["name"], schema_type_name(parameter["schema"]), presence])
 
 
 def http_contracts():
@@ -75,18 +75,18 @@ def http_contracts():
             body = op.get("requestBody", {}).get("content", {})
             request = "-"
             if "multipart/form-data" in body:
-                ref = shape(body["multipart/form-data"]["schema"])
+                ref = schema_type_name(body["multipart/form-data"]["schema"])
                 fields = spec["components"]["schemas"][ref]["properties"]
                 request = ",".join(k + ("[]" if v["type"] == "array" else "")
                                    for k, v in fields.items())
             elif body:
-                request = shape(body["application/json"]["schema"])
+                request = schema_type_name(body["application/json"]["schema"])
             if body:
                 presence = "required" if op["requestBody"].get("required", False) else "optional"
                 request = f"{request}:{presence}"
             status, response = next((k, v) for k, v in op["responses"].items()
                                     if k.startswith("2"))
-            output = shape(response["content"]["application/json"]["schema"]) if "content" in response else "-"
+            output = schema_type_name(response["content"]["application/json"]["schema"]) if "content" in response else "-"
             result[name] = " ".join([name, *inputs, request, status, output])
 
     return result
@@ -141,6 +141,15 @@ class Page:
     links: list[tuple[int, str]]
     prose: list[Prose]
     urls: set[str]
+
+    def sections(self, tag):
+        headings = [h for h in self.headings.values() if h.tag == tag]
+        for index, heading in enumerate(headings):
+            end = headings[index + 1].line if index + 1 < len(headings) else sys.maxsize
+            yield heading, end
+
+    def examples(self, start, end, kind):
+        return [b.code for b in self.blocks if start < b.line < end and b.kind == kind]
 
 
 def slug(text):
@@ -232,14 +241,15 @@ def check_pages(pages):
 def check_entries(parsed):
     contracts_by_name = contracts()
     reference = parsed[REF]
-    entries = [(h.title, h.line) for h in reference.headings.values() if h.tag != "h1"]
-    names = [name for name, _ in entries]
+    entries = list(reference.sections("h2"))
+    require(all(h.tag in {"h1", "h2"} for h in reference.headings.values()), "coverage: unexpected heading")
+    names = [h.title for h, _ in entries]
     require(len(reference.blocks) == len(entries), "coverage: expected one contract per entry")
     diff = set(names) ^ contracts_by_name.keys()
     require(not diff and len(names) == len(set(names)), f"coverage: {diff} or duplicate heading")
-    for (name, start), (_, end) in zip(entries, entries[1:] + [("", sys.maxsize)]):
-        signatures = [block.code for block in reference.blocks
-                      if start < block.line < end and block.kind == "contract"]
+    for heading, end in entries:
+        name, start = heading.title, heading.line
+        signatures = reference.examples(start, end, "contract")
         require(signatures == [contracts_by_name[name]], f"{REF}:{start} expected {contracts_by_name[name]}")
         require(any(start < line < end and (resolve(REF, link) or "").startswith(LEARN + "#")
                     for line, link in reference.links), f"{REF}:{start} needs Learn link")
@@ -261,16 +271,15 @@ def check_entries(parsed):
 
 
 def require_example(page, start, end, location):
-    require(any(start < block.line < end and block.kind == "python" and block.code
-                for block in page.blocks), f"{location} missing runnable example")
+    require(any(page.examples(start, end, "python")), f"{location} missing runnable example")
 
 
 def check_tasks(parsed):
     guide = parsed[GUIDES]
-    starts = [h.line for h in guide.headings.values() if h.tag == "h2"]
-    require(starts, "missing guide tasks")
-    for start, end in zip(starts, starts[1:] + [sys.maxsize]):
-        require_example(guide, start, end, f"{GUIDES}:{start}")
+    tasks = list(guide.sections("h2"))
+    require(tasks, "missing guide tasks")
+    for heading, end in tasks:
+        require_example(guide, heading.line, end, f"{GUIDES}:{heading.line}")
     readme = parsed["README.md"]
     start = readme.headings["quick-start"].line
     end = readme.headings["project"].line
@@ -340,51 +349,80 @@ def expect_failure(label, pages, previous, reason):
         raise ValueError(f"surviving mutation: {label}")
 
 
+@dataclass(frozen=True, kw_only=True)
+class TextMutation:
+    label: str
+    path: str
+    old: str
+    new: str
+    reason: str
+
+
 def mutations(pages, urls):
+    detected = []
+
+    def verify(label, changed, reason, previous=None):
+        expect_failure(label, changed, previous or set(), reason)
+        detected.append(label)
+
     cases = [
-        ("port", "README.md", "8000/health", "8888/health", "wrong example origin"),
-        ("heading", GUIDES, "# Guides", "# Guides\n\n### Call `GET /health`", "link GET"),
-        ("HTML", LEARN, "# Learn", "# Learn\n\n<a href='missing.md'>link</a>", "broken link"),
-        ("bad payload", "docs/product.md", '"npk":', '"unknown":', "example:"),
-        ("bad example", "README.md", '== {"status": "ok"}', "== {}", "example:"),
-        ("signature", REF, "200 object", "201 object", "expected"),
-        ("missing", REF, "## DELETE /products/{product_id}", "Deleted", "coverage"),
-        ("extra", REF, "# Reference", "# Reference\n\n## Stale", "coverage"),
-        ("duplicate", REF, "# Reference", "# Reference\n\n## GET /health", "coverage"),
-        ("operation", LEARN, "[`GET /health`](reference.md#get-health)", "`GET /health`", "link GET"),
-        ("concept", GUIDES, "[Product](learn.md#product)", "Product", "link concept"),
-        ("return link", REF, "(learn.md#health-check)", "(learn.md)", "needs Learn"),
-        ("page", GUIDES, "(learn.md#product)", "(gone.md)", "broken link"),
-        ("fragment", GUIDES, "(learn.md#product)", "(learn.md#gone)", "broken link"),
+        TextMutation(label="port", path="README.md", old="8000/health",
+                     new="8888/health", reason="wrong example origin"),
+        TextMutation(label="heading", path=GUIDES, old="# Guides",
+                     new="# Guides\n\n### Call `GET /health`", reason="link GET"),
+        TextMutation(label="HTML", path=LEARN, old="# Learn",
+                     new="# Learn\n\n<a href='missing.md'>link</a>", reason="broken link"),
+        TextMutation(label="bad payload", path="docs/product.md", old='"npk":',
+                     new='"unknown":', reason="example:"),
+        TextMutation(label="bad example", path="README.md", old='== {"status": "ok"}',
+                     new="== {}", reason="example:"),
+        TextMutation(label="signature", path=REF, old="200 object",
+                     new="201 object", reason="expected"),
+        TextMutation(label="missing", path=REF, old="## DELETE /products/{product_id}",
+                     new="Deleted", reason="coverage"),
+        TextMutation(label="extra", path=REF, old="# Reference",
+                     new="# Reference\n\n## Stale", reason="coverage"),
+        TextMutation(label="duplicate", path=REF, old="# Reference",
+                     new="# Reference\n\n## GET /health", reason="coverage"),
+        TextMutation(label="operation", path=LEARN, old="[`GET /health`](reference.md#get-health)",
+                     new="`GET /health`", reason="link GET"),
+        TextMutation(label="concept", path=GUIDES, old="[Product](learn.md#product)",
+                     new="Product", reason="link concept"),
+        TextMutation(label="return link", path=REF, old="(learn.md#health-check)",
+                     new="(learn.md)", reason="needs Learn"),
+        TextMutation(label="page", path=GUIDES, old="(learn.md#product)",
+                     new="(gone.md)", reason="broken link"),
+        TextMutation(label="fragment", path=GUIDES, old="(learn.md#product)",
+                     new="(learn.md#gone)", reason="broken link"),
     ]
-    for label, path, old, new, reason in cases:
-        require(old in pages[path], f"missing mutation target: {label}")
-        changed = pages[path].replace(old, new, 1)
-        expect_failure(label, {**pages, path: changed}, set(), reason)
+    for case in cases:
+        require(case.old in pages[case.path], f"missing mutation target: {case.label}")
+        changed = pages[case.path].replace(case.old, case.new, 1)
+        verify(case.label, {**pages, case.path: changed}, case.reason)
     alias = '<a name="testing"></a>'
     require(alias in pages["README.md"], "missing alias fixture")
     no_alias = pages["README.md"].replace(alias, "", 1)
-    expect_failure("alias", {**pages, "README.md": no_alias}, urls, "removed URLs")
+    verify("alias", {**pages, "README.md": no_alias}, "removed URLs", urls)
     # A historical-only page isolates URL retention from current navigation links.
     history = urls | {"docs/retired-fixture.md"}
-    expect_failure("page deletion", pages, history, "removed URLs")
+    verify("page deletion", pages, "removed URLs", history)
     without_last = pages[GUIDES].rsplit("```python", 1)[0]
-    expect_failure("missing guide example", {**pages, GUIDES: without_last}, set(),
-                   "missing runnable example")
-    for field in ("type", "required"):
+    verify("missing guide example", {**pages, GUIDES: without_last}, "missing runnable example")
+    for field in ("type", "required", "optional body"):
         spec = deepcopy(app.openapi())
-        param = spec["paths"]["/products/{product_id}"]["get"]["parameters"][0]
-        if field == "type":
-            param["schema"]["type"] = "string"
+        if field == "optional body":
+            spec["paths"]["/products"]["post"]["requestBody"]["required"] = False
+            reason = "expected POST /products "
         else:
-            param["required"] = False
+            param = spec["paths"]["/products/{product_id}"]["get"]["parameters"][0]
+            if field == "type":
+                param["schema"]["type"] = "string"
+            else:
+                param["required"] = False
+            reason = "expected GET /products/{product_id}"
         with patch.object(app, "openapi", return_value=spec):
-            expect_failure(field, pages, set(), "expected GET /products/{product_id}")
-    spec = deepcopy(app.openapi())
-    spec["paths"]["/products"]["post"]["requestBody"]["required"] = False
-    with patch.object(app, "openapi", return_value=spec):
-        expect_failure("optional body", pages, set(), "expected POST /products ")
-    print(f"{len(cases)+6} negative checks passed")
+            verify(field, pages, reason)
+    print(f"{len(detected)} negative checks passed")
 
 
 def main():
