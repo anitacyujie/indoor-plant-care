@@ -8,7 +8,7 @@ import pytest
 
 @pytest.mark.parametrize("indexed", [False, True], ids=["markdown", "inventory"])
 @pytest.mark.parametrize("removed", ["retired.md", "README.md#old"], ids=["page", "alias"])
-def test_regenerated_inventory(tmp_path, monkeypatch, indexed, removed):
+def test_base_check_rejects_removed_url_after_inventory_regeneration(tmp_path, monkeypatch, indexed, removed):
     # The CLI configures offline examples at import. Keep the test environment intact.
     with patch.dict(os.environ):
         from tools import check_docs as docs

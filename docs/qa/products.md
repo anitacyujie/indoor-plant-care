@@ -1,21 +1,21 @@
 # Test plan: Products
 
-> Current API rules. See [W01](workspace.md) for the planned changes to manual registration.
+> v0.1 acceptance plan. Read the [current API](../product.md) for current schema details. Pending rows describe the target. Existing tests cover unchanged behavior only.
 
 Feature doc: [`docs/product.md`](../product.md). Code: `backend/app/products/`. Tests: `backend/tests/products/`.
 
 ## Goal
 
-A product saved through the API always matches its label rules, the database refuses the same bad rows on its own, and replacing or deleting one product never touches another.
+Register a Product without transcribing a label. Validate supplied values and preserve historical formulations and unrelated data.
 
 ## Scope
 
-In: `ProductCreate` / `ProductRead`, tables `products` and `product_label_directions`, conversion between them, the five `/products` endpoints.
+In scope are [initial formulations](https://github.com/anitacyujie/indoor-plant-care/issues/6), [manual registration](https://github.com/anitacyujie/indoor-plant-care/issues/7) and catalogue regressions. See [Workspace](workspace.md) for version selection, presets, archival and care history.
 Out: drafting a product from a photo (see [`label_reading.md`](label_reading.md)); NPK soft warnings (deferred, `docs/ideas.md`).
 
 ## Risks
 
-R1 invalid data saved, R2 schema and database disagree, R4 replacing directions damages another product. See [README §3](README.md#3-risks).
+R1 invalid data saved, R2 schema and database disagree, R4 replacing directions damages another product, R5 migration loss and R10 incorrect historical effects. See [README §3](README.md#3-risks).
 
 ## Rules and tests
 
@@ -25,9 +25,9 @@ Files: **S** `test_product_schema.py`, **T** `test_product_table.py`, **D** `tes
 
 | ID | Rule | Technique | Cases | Tests | Mutation |
 |---|---|---|---|---|---|
-| PRD-01 | `brand`, `name`, `type`, `label_directions` are required | equivalence | each field missing | S::test_required_field_missing_rejected; T::test_required_column | pre-QA |
+| PRD-01 | Require brand, name, role and physical form for new records. Personal dose is optional. | Equivalence | Omit or blank each required field. Save each role with only four fields and read back its initial formulation. | Pending W01 | — |
 | PRD-02 | `brand` and `name` are stripped and may not be blank | boundary | `""`, `"   "`, padded text | S::test_required_text_rejects_blank, S::test_text_is_stripped; T::test_blank_text_rejected | pre-QA |
-| PRD-03 | `type` is one of `liquid_fertilizer`, `soluble_powder`, `additive` | equivalence | unknown value | S::test_unknown_type_rejected; T::test_unknown_type_rejected | pre-QA |
+| PRD-03 | Role and physical form are independent. Retire the combined `type` field for new entry. | Migration matrix | Map `liquid_fertilizer` to fertilizer and liquid, `soluble_powder` to fertilizer and soluble powder, `additive` to supplement with unknown form. Only legacy records can lack form. Verify liquid supplements separately. | Pending W11, W12 | — |
 | PRD-04 | Unknown fields are rejected at every level; a complete valid product passes | equivalence | top level, `npk`, direction (an old field name), frequency | S::test_unknown_field_rejected, S::test_valid_product_passes | pre-QA |
 | PRD-05 | `notes` defaults to empty | — | omitted | S::test_notes_default_to_empty | pre-QA |
 | PRD-06 | Brand + name is unique, ignoring case; either alone may repeat | decision table | same pair, same pair in other case, same brand only, same name only | T::test_duplicate_brand_and_name_rejected, T::test_same_brand_or_name_alone_accepted; A::test_duplicate_brand_and_name_returns_409 | pre-QA |
@@ -36,11 +36,11 @@ Files: **S** `test_product_schema.py`, **T** `test_product_table.py`, **D** `tes
 
 | ID | Rule | Technique | Cases | Tests | Mutation |
 |---|---|---|---|---|---|
-| PRD-10 | A fertilizer (liquid or powder) must have NPK; an additive may or may not | decision table | type × NPK present | S::test_fertilizer_without_npk_rejected, S::test_additive_without_npk_accepted, S::test_additive_with_npk_accepted; T::test_fertilizer_without_npk_rejected, T::test_additive_without_npk_accepted | pre-QA |
+| PRD-10 | NPK is optional for both roles. | Decision table | For each role accept absent or complete valid NPK through HTTP and storage. Reject partial data. Check PRD-11 through PRD-15 when supplied. | Pending W01, W11 | — |
 | PRD-11 | Each of N, P, K is 0 to 100 | boundary | 0, 100 accepted; -0.01, 100.01 rejected; for each of n, p, k | S::test_npk_accepts_range_boundaries, S::test_npk_rejects_out_of_range; T::test_npk_range_boundaries_accepted, T::test_npk_out_of_range_rejected | pre-QA |
 | PRD-12 | At most 2 decimal places, kept exactly, returned as a JSON number | boundary | 2 places accepted, 3 rejected; 0.2 stays 0.2; number not string | S::test_npk_accepts_two_decimal_places, S::test_npk_rejects_three_decimal_places, S::test_npk_keeps_values_exact, S::test_npk_rejects_non_number; C::test_npk_is_a_json_number | pre-QA |
 | PRD-13 | The NPK total is not checked (P and K may be oxides) | error guessing | total over 100 | S::test_npk_total_over_100_accepted | pre-QA |
-| PRD-14 | `basis` is required and is `oxide` or `elemental` | equivalence | each value, missing, unknown | S::test_npk_accepts_each_basis, S::test_npk_basis_is_required, S::test_npk_rejects_unknown_basis; T::test_unknown_basis_rejected | pre-QA |
+| PRD-14 | When NPK is supplied, `basis` is required and is `oxide` or `elemental` | equivalence | each value, missing, unknown | S::test_npk_accepts_each_basis, S::test_npk_basis_is_required, S::test_npk_rejects_unknown_basis; T::test_unknown_basis_rejected | pre-QA |
 | PRD-15 | In the table NPK is all four columns or none | decision table | each column null alone | T::test_npk_is_all_or_none | pre-QA |
 | PRD-16 | NPK maps to four columns and back; can be removed on replace | — | | C::test_npk_maps_to_four_columns, C::test_fill_existing_product_can_remove_npk; A::test_replace_can_remove_npk | pre-QA |
 
@@ -48,10 +48,10 @@ Files: **S** `test_product_schema.py`, **T** `test_product_table.py`, **D** `tes
 
 | ID | Rule | Technique | Cases | Tests | Mutation |
 |---|---|---|---|---|---|
-| PRD-20 | At least one direction | boundary | empty list | S::test_label_directions_cannot_be_empty | pre-QA |
+| PRD-20 | Directions are optional for both roles. | Boundary | Accept omitted and empty lists. Validate every supplied direction. A malformed item rejects the whole write. | Pending W01, W02 | — |
 | PRD-21 | `application` is required and one of `soil`, `hydroponic`, `foliar` | equivalence | each value; `Soil`, `drench`, null | S::test_application_accepts_each_value, S::test_application_is_required, S::test_unknown_application_rejected; D::test_application_accepts_each_value, D::test_unknown_application_rejected | pre-QA |
 | PRD-22 | `amount` and `water_volume` are positive | boundary | 0, -1 rejected; small positive accepted | S::test_amount_must_be_positive, S::test_small_positive_amount_accepted; D::test_amount_must_be_positive | pre-QA |
-| PRD-23 | Units: amount `ml` `g` `tsp` `tbsp`; water `L` `gal` | equivalence | each unit; `cup`, `ml` as a water unit | S::test_amount_unit_accepts_each_unit, S::test_water_unit_accepts_each_unit, S::test_unknown_unit_rejected; D::test_unknown_unit_rejected | pre-QA |
+| PRD-23 | Units: amount `ml` `g` `tsp` `tbsp` `fl_oz` `cup` `pump` `drop`; water `L` `gal` `qt` `pt` `cup` `fl_oz` | equivalence | each supported unit, unknown units and `ml` as a water unit | S::test_amount_unit_accepts_each_unit, S::test_water_unit_accepts_each_unit, S::test_unknown_unit_rejected; D::test_unknown_unit_rejected | pre-QA |
 | PRD-24 | Frequency `kind` is `interval`, `every_watering`, or `as_needed` | equivalence | each kind; `monthly`, `Interval`, null | S::test_kind_is_required, S::test_unknown_kind_rejected, S::test_as_needed_accepted; D::test_invalid_frequency_rejected, D::test_as_needed_accepted | pre-QA |
 | PRD-25 | `interval` needs whole days ≥ 1; other kinds take no days | boundary | 1 accepted; 0, -1, 1.5, missing rejected; days on other kinds rejected | S::test_interval_accepts_one_day, S::test_interval_rejects_bad_days, S::test_interval_requires_days, S::test_every_watering_rejects_days, S::test_as_needed_rejects_days; D::test_interval_accepts_one_day, D::test_invalid_frequency_rejected | pre-QA |
 | PRD-26 | A `foliar` direction cannot be `every_watering` | decision table | foliar × each kind | S::test_foliar_every_watering_rejected, S::test_foliar_as_needed_accepted; D::test_foliar_every_watering_rejected | ✓ 2026-12-10 |
@@ -63,6 +63,8 @@ Files: **S** `test_product_schema.py`, **T** `test_product_table.py`, **D** `tes
 | PRD-32 | The table allows several unnamed directions (the rule is the schema's: it spans rows) | — | | D::test_several_unnamed_directions_allowed_in_database | pre-QA |
 
 ### Deletes, replaces, and the API
+
+PRD-40–47 exercise existing catalogue operations on unreferenced fixtures. In-use versions follow W03, W18 and W19. Archival must preserve historical snapshots. A basic edit must not clear NPK or directions.
 
 | ID | Rule | Technique | Cases | Tests | Mutation |
 |---|---|---|---|---|---|
@@ -77,4 +79,4 @@ Files: **S** `test_product_schema.py`, **T** `test_product_table.py`, **D** `tes
 
 ## Gaps
 
-None known. Mutation results are `pre-QA` (checked per commit, not recorded per rule); record a date when a rule's code next changes.
+PRD-03 migration awaits #6. PRD-01, PRD-03 new entry, PRD-10 and PRD-20 await #7. Review W01, W02, W11 and W12 before implementation. Replace the legacy missing-NPK and empty-list rejection tests at that point. Keep atomic rejection coverage with malformed supplied data. Verify both HTTP and SQLite behavior before recording test names and mutation dates. Preserve independent [draft warnings](label_reading.md) throughout.

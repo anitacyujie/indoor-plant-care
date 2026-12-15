@@ -365,8 +365,9 @@ def mutations(pages, urls):
     require(alias in pages["README.md"], "missing alias fixture")
     no_alias = pages["README.md"].replace(alias, "", 1)
     expect_failure("alias", {**pages, "README.md": no_alias}, urls, "removed URLs")
-    remaining = {k: v for k, v in pages.items() if k != "docs/qa/tooling.md"}
-    expect_failure("page deletion", remaining, urls, "removed URLs")
+    # A historical-only page isolates URL retention from current navigation links.
+    history = urls | {"docs/retired-fixture.md"}
+    expect_failure("page deletion", pages, history, "removed URLs")
     without_last = pages[GUIDES].rsplit("```python", 1)[0]
     expect_failure("missing guide example", {**pages, GUIDES: without_last}, set(),
                    "missing runnable example")

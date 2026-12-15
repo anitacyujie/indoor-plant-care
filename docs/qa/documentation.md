@@ -4,9 +4,9 @@ Run the checker from backend with `python tools/check_docs.py`. Run the negative
 
 ## Risks
 
-- High (R2). Reference signatures drift from FastAPI. D01 and D02 compare the examples and entries with the running application.
+- High (R13). Reference signatures drift from FastAPI. D01 and D02 compare the examples and entries with the running application.
 - High (R6). Examples could expose credentials. Run trusted synthetic examples against disposable storage without a live provider.
-- Medium. Unlinked concepts and deleted destinations strand readers. D03–D05 cover navigation and historical URLs.
+- Medium (R13). Unlinked concepts and deleted destinations strand readers. D03–D05 cover navigation and historical URLs.
 
 ## Checks
 
@@ -16,7 +16,7 @@ Run the checker from backend with `python tools/check_docs.py`. Run the negative
 | D02 | Set equality | Match all operations and configuration names exactly once | Missing, duplicate and stale entries | `backend/tools/check_docs.py::mutations` (missing, extra, duplicate) | ✓ 2026-12-15 |
 | D03 | Graph traversal | Link each operation mention and each concept in task prose to its home. Link each entry back to Learn. | Plain operation, unlinked concept, missing return link | `backend/tools/check_docs.py::mutations` (operation, concept, return link, heading) | ✓ 2026-12-15 |
 | D04 | Resolution | Resolve pages and fragments relative to the source file | Unknown path and unknown fragment | `backend/tools/check_docs.py::mutations` (page, fragment, HTML) | ✓ 2026-12-15 |
-| D05 | Historical comparison | Retain every published page and heading, including aliases | Remove an alias or a page and regenerate the list | `backend/tools/check_docs.py::mutations` (alias, page deletion) and `backend/tests/tools/test_docs_history.py::test_regenerated_inventory` | ✓ 2026-12-15 |
+| D05 | Historical comparison | Retain every published page and heading, including aliases | Remove an alias or a page and regenerate the list | `backend/tools/check_docs.py::mutations` (alias, synthetic historical page deletion) and `backend/tests/tools/test_docs_history.py::test_base_check_rejects_removed_url_after_inventory_regeneration` | ✓ 2026-12-15 |
 
 All 20 mutations failed for the intended reason. The checker changes in-memory copies and verifies the clean files first. Run it with a trusted checkout because it executes Python examples.
 

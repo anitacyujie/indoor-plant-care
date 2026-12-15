@@ -13,7 +13,7 @@ Out: whether a genus really belongs to its family (checked by hand against GBIF 
 
 ## Risks
 
-R8 reference data is invalid or changes ids (groups would point at a missing genus).
+R8 reference data is invalid or changes ids (dependent records would point at a missing genus).
 
 ## Rules and tests
 

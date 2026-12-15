@@ -9,7 +9,7 @@ A saved growing medium always has components that fit its method, each component
 ## Scope
 
 In: `MediumComponent`, `GrowingMediumCreate` / `GrowingMediumRead`, tables `growing_media` and `growing_medium_components`, conversion, the five `/growing-media` endpoints.
-Out: refusing to delete a medium a group uses (comes with groups, see Open); duplicate-medium warnings (deferred, `docs/ideas.md`).
+Out: refusing to delete a medium a pot uses (deferred, see Open); duplicate-medium warnings (deferred, `docs/ideas.md`).
 
 ## Risks
 
@@ -59,7 +59,7 @@ Files: **MC** `test_medium_component_schema.py`, **S** `test_growing_medium_sche
 
 ## Open
 
-- **Deleting a medium in use** must return 409 once groups refer to media. Add the rule here (GM-39) with the group feature.
+- **Deleting a medium in use** is deferred. Review GM-39 when a pot can reference a medium. Keep the current unreferenced deletion tests.
 
 ## Gaps
 
