@@ -1,6 +1,6 @@
 # Workspace v0.1 QA plan
 
-Draft for owner review. [Requirements](../PRD.md#v01-workflow) and [existing product rules](products.md). All tests below are proposed. Mutation results pending.
+Draft for owner review. The Stories column refers to the numbered stories in [Spec #2](https://github.com/anitacyujie/indoor-plant-care/issues/2). Use that specification and the owning ticket for v0.1 acceptance. Existing product tests document the shipping API until the corresponding change lands. These mappings describe planned coverage only. [Requirements](../PRD.md#v01-workflow) and [existing product rules](products.md). All tests below are proposed. Mutation results pending.
 
 When implementing W01, replace invalid API fixtures that rely on absent NPK or empty directions with malformed supplied data, such as partial NPK. Keep rollback coverage.
 
@@ -12,36 +12,37 @@ When implementing W01, replace invalid API fixtures that rely on absent NPK or e
 
 ## Gaps
 
-W01–W27 are unimplemented acceptance cases. Implement each with its owning v0.1 ticket after case review. Replace each proposed name with a file and test identifier when the test lands. Record a dated mutation result before closing that rule. All mutation results below are pending.
+W01–W28 are unimplemented acceptance cases. Implement each with its owning v0.1 ticket after case review. Replace each proposed name with a file and test identifier when the test lands. Record a dated mutation result before closing that rule. All mutation results below are pending.
 
-| ID | Technique | Cases and expected result | Proposed test |
-|---|---|---|---|
-| W01 | Equivalence partitions | On mobile verify no NPK inputs or missing-NPK prompt. Personal dose is optional. For each role supply brand, name, role and form. Omit NPK and omit directions or send []. Both create and read back. Missing or blank required fields fail. Malformed supplied directions still fail. | test_minimal_product |
-| W02 | Regression | Update an unrelated field without losing prior directions. For full replacement send the existing directions. Verify a basic edit preserves existing NPK. Check a second product stays intact. | test_preserve_directions |
-| W03 | State transition | Archive latest eligible product. Exclude it from defaults and picker. Reject stale daily selection. Keep prior snapshots. | test_archive_product |
-| W04 | Decision table | Require product for feed and supplement, allow plain water. Only import accepts missing historical product. | test_product_requirement |
-| W05 | Boundary and snapshot | Label 5, default 3, actual 2 ml/L. Next default remains 3. Later edits preserve 2. Reject missing actual dose for new product use, including backdated entries. Accept plain water without dose. | test_dose_snapshot |
-| W06 | Decision table | Water, wet feed, dry feed and silica each change only their specified dates. Backdating preserves newer dates. | test_event_effects |
-| W07 | State transition | Same request retried once yields one event per pot. Changed payload with reused ID fails. Stale second pot rolls back the first. | test_batch_atomicity |
-| W08 | Sequence | Two same-name pots. Undo first batch after a later action. Later action survives. | test_targeted_undo |
-| W09 | Mobile journey | Search, select matches, remove one, cancel, retry, open detail, return. Trigger a stale write. Show an unsaved error and retain dose, note, occurrence time and selection. Resolve the conflict and retry successfully once. Selection, visible row and scroll remain stable. | test_mobile_list |
-| W10 | Isolation | Anonymous and unrelated identities cannot read or write private records. Reset synthetic demo and verify independent fixture unchanged. | test_workspace_isolation |
-| W11 | Migration | Upgrade populated SQLite fixture. For two products with distinct NPK, compare IDs, all three percentages, basis and direction order on each initial formulation. Repeat after restore. Archive and personal dose start empty. Accept missing NPK after upgrade. Reject partial NPK. Verify existing directions survive. Recover into a fresh file and compare. | test_upgrade_and_restore |
-| W12 | Decision table | Liquid and powdered supplements both leave last feed unchanged. A liquid fertilizer updates feed. | test_role_effects |
-| W13 | Sequence | Same formula twice keeps one version. Different formula creates a second version under the same product. Old history survives. | test_formulation_history |
-| W14 | Equivalence | Create two named doses without a label direction. Choose one and override for a single use. Neither preset changes. | test_named_doses |
-| W15 | Sequence | Apply one product and dose to ten pots. Remove one mistaken event. Nine remain unchanged and linked to the original batch. | test_batch_correction |
-| W16 | State transition | Keep two versions selectable. Copy named doses only on confirmation. Edit the copy. Original stays unchanged. Switch back and check displayed dose. | test_version_doses |
-| W17 | Mobile journey | Use water and feed from both the row and bottom selection bar. On first feed enter the dose. Test saving a preset and declining it separately. Confirm 3 ml/L once for five pots without entering volumes. Each event shows 3 ml/L on the intended version. Missing dose blocks submission. | test_confirm_concentration |
-| W18 | State transition | Archive one version, backdate its use explicitly, verify it stays archived, then reactivate. Other versions remain unchanged. | test_archived_formulation |
-| W19 | Regression | Correct a label typo without creating another version. Preserve recorded dose and snapshot. | test_correct_formulation |
-| W20 | Decision table | Switch versions with and without a default. A one-off override never becomes the default. Save a preset only by opt-in. | test_default_dose |
-| W21 | Sequence | Edit one of ten events. Test undo all, keep the edited event and cancel independently. Preserve unrelated later actions. | test_modified_batch_undo |
-| W22 | Boundary | Delete a backdated event. Exclude it immediately. Restore just before day 30. On separate fixtures reject at and after expiry. Repeat cleanup and check other records survive. | test_recovery_window |
-| W23 | Ordering | Add an older event later. Preserve the latest eligible selection. Delete and restore the latest event to verify recalculation. | test_latest_by_occurrence |
-| W24 | Access | Owner can sign in. Reject anonymous reads, writes and restores. No public registration. | test_owner_access |
-| W25 | Equivalence | Create two pots with only the same name. Check distinct IDs and empty timelines. | test_name_only_pots |
-| W26 | Boundary | Use two UTC instants on the same UTC date across local midnight. Verify separate local dates and UTC persistence. Backdate the first known event and verify the timeline starts there. | test_local_timeline |
-| W27 | Configuration matrix | In private and demo installations assert that draft requests cannot reach the label reader. Keep an isolated positive test using a fake client. | test_reader_isolation |
+| ID | Stories | Technique | Cases and expected result | Proposed test |
+|---|---|---|---|---|
+| W01 | 8 | Equivalence partitions | On mobile verify no NPK inputs or missing-NPK prompt. Personal dose is optional. For each role supply brand, name, role and form. Omit NPK and omit directions or send []. Both create and read back. Missing or blank required fields fail. Malformed supplied directions still fail. | test_minimal_product |
+| W02 | 9 | Regression | After minimal creation, add complete NPK, basis and directions. Reject partial values. Update an unrelated field without losing prior directions. For full replacement send the existing directions. Verify a basic edit preserves existing NPK. Check a second product stays intact. | test_preserve_directions |
+| W03 | 26 | State transition | Archive latest eligible product. Exclude it from defaults and picker. Reject stale daily selection. Keep prior snapshots. | test_archive_product |
+| W04 | 8, 10 | Decision table | Require product for feed and supplement, allow plain water. Only import accepts missing historical product. | test_product_requirement |
+| W05 | 16, 17, 18 | Boundary and snapshot | Label 5, default 3, actual 2 ml/L. Next default remains 3. Later edits preserve 2. Reject missing actual dose for new product use, including backdated entries. Accept plain water without dose. | test_dose_snapshot |
+| W06 | 19, 20, 21 | Decision table | Water, wet feed, dry feed and silica each change only their specified dates. Backdating preserves newer dates. | test_event_effects |
+| W07 | 28, 29 | State transition | Same request retried once yields one event per pot. Changed payload with reused ID fails. Stale second pot rolls back the first. | test_batch_atomicity |
+| W08 | 2, 24 | Sequence | Two same-name pots. Undo first batch after a later action. Later action survives. | test_targeted_undo |
+| W09 | 3, 5, 6, 27, 29 | Mobile journey | Open all active pots in stable order without a group. Search, select matches only, remove one, cancel, retry, open detail, return. Trigger a stale write. Show an unsaved error and retain dose, note, occurrence time and selection. Resolve the conflict and retry successfully once. Search, selection, visible row and scroll remain stable. | test_mobile_list |
+| W10 | 30 | Isolation | Anonymous and unrelated identities cannot read or write private records. Record care in the synthetic demo. Reset synthetic demo and verify independent fixture unchanged. | test_workspace_isolation |
+| W11 | 9 | Migration | Upgrade populated SQLite fixture. For two products with distinct NPK, compare IDs, all three percentages, basis and direction order on each initial formulation. Repeat after restore. Archive and personal dose start empty. Accept missing NPK after upgrade. Reject partial NPK. Verify existing directions survive. Recover into a fresh file and compare. | test_upgrade_and_restore |
+| W12 | 10 | Decision table | Liquid and powdered supplements both leave last feed unchanged. A liquid fertilizer updates feed. | test_role_effects |
+| W13 | 11 | Sequence | Same formula twice keeps one version. Different formula creates a second version under the same product. Old history survives. | test_formulation_history |
+| W14 | 13 | Equivalence | Create two named doses without a label direction. Choose one and override for a single use. Neither preset changes. | test_named_doses |
+| W15 | 22, 23, 32 | Sequence | Apply the same product, formulation and dose to ten pots. Correct one note and time without changing the batch link. Remove one mistaken event. Nine remain unchanged and linked to the original batch. | test_batch_correction |
+| W16 | 12, 14, 15 | State transition | Preselect the preferred version and its default dose for the latest eligible product. Keep two versions selectable. Copy named doses only on confirmation. Edit the copy. Original stays unchanged. Switch back and check displayed dose. | test_version_doses |
+| W17 | 7, 16, 18, 31, 36 | Mobile journey | Log water directly from a row without a form. Use water and feed from both the row and bottom selection bar. On first feed enter the dose. Test saving a preset and declining it separately. Confirm 3 ml/L once for five pots without entering volumes. Each event shows 3 ml/L on the intended version. Missing dose blocks submission. | test_confirm_concentration |
+| W18 | 33, 37 | State transition | Backdate an archived product without reactivation. Archive one version, backdate its use explicitly, verify it stays archived, then reactivate. Other versions remain unchanged. | test_archived_formulation |
+| W19 | 34 | Regression | Correct a label typo without creating another version. Preserve recorded dose and snapshot. | test_correct_formulation |
+| W20 | 15, 35 | Decision table | Switch versions with and without a default. A one-off override never becomes the default. Save a preset only by opt-in. | test_default_dose |
+| W21 | 24, 39 | Sequence | Start each choice with ten batch events and one correction. Review the count and the modified event before choosing. Undo all leaves zero effective batch entries. Keep modified leaves only the corrected entry. Cancel leaves all ten effective. Preserve unrelated later actions. | test_modified_batch_undo |
+| W22 | 40, 41, 42 | Boundary | Use a controlled clock. Delete a backdated event with a revision and snapshot. Immediately exclude it from history, dates and suggestions. Restore just before day 30. On separate fixtures reject at and after expiry. Run automatic cleanup twice. After each run query the working database directly. Verify expired event details, revisions and snapshots are absent. Compare other batch members and unrelated records with their original values. | test_recovery_window |
+| W23 | 25, 38, 40, 41 | Ordering | Add an older event later. Preserve the latest eligible selection. Delete and restore the latest event to verify recalculation. | test_latest_by_occurrence |
+| W24 | 43 | Access | Owner can sign in. Reject anonymous reads, writes and restores. No public registration. | test_owner_access |
+| W25 | 1, 2, 4 | Equivalence | Create two pots with only the same name. Check distinct IDs, empty timelines and unknown water, feed and supplement dates. Record care for one pot and verify the other stays unchanged. | test_name_only_pots |
+| W26 | 25, 32 | Boundary | Use two UTC instants on the same UTC date across local midnight. Verify separate local dates and UTC persistence. Correct the occurrence time and inspect the note. Backdate the first known event and verify the timeline starts there. | test_local_timeline |
+| W27 | 30 | Configuration matrix | In private and demo installations assert that draft requests cannot reach the label reader. Keep an isolated positive test using a fake client. | test_reader_isolation |
+| W28 | 30, 43 | State transition | On mobile, show an empty collection only after a successful empty response. Show sign-in for an expired session and a retry action on load failure. Verify the demo marker remains visible with empty and populated demo data and is absent in private mode. | test_mobile_collection_states |
 
 Once implemented, W01 replaces the required fields in PRD-01, mandatory fertilizer NPK in PRD-10 and the empty-list rejection in PRD-20. Verify both the schema and SQLite constraints. Preserve validation of supplied NPK values and basis. Keep the current suite green until the first red test. Review label draft completeness separately from manual entry. For each rule record a targeted mutation, observed failure and restoration in the feature plan. Run the full checklist before committing.
