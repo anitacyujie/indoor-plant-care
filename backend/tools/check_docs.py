@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from dataclasses import dataclass
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
@@ -54,7 +55,7 @@ def shape(schema):
     return schema.get("type", "object")
 
 
-def contracts():
+def http_contracts():
     spec = app.openapi()
     result = {}
     for path, operations in spec["paths"].items():
@@ -74,6 +75,11 @@ def contracts():
             output = shape(response["content"]["application/json"]["schema"]) if "content" in response else "-"
             result[name] = f"{name} {request} {status} {output}"
 
+    return result
+
+
+def config_contracts():
+    result = {}
     # The provider SDK owns its credential. Application settings live in Python.
     settings = {line.split("=")[0] for line in (BACKEND / ".env.example").read_text().splitlines()
                 if re.match(r"^[A-Z_]+=", line)}
@@ -89,6 +95,26 @@ def contracts():
     return result
 
 
+def contracts():
+    return http_contracts() | config_contracts()
+
+
+@dataclass
+class Heading:
+    title: str
+    line: int
+    tag: str
+
+
+@dataclass
+class Page:
+    headings: dict[str, Heading]
+    blocks: list[tuple[int, str, str]]
+    links: list[tuple[int, str]]
+    prose: list[tuple[int, str, str | None]]
+    urls: set[str]
+
+
 def slug(text):
     return re.sub(r"[^\w -]", "", text.lower()).replace(" ", "-")
 
@@ -96,6 +122,11 @@ def slug(text):
 def parse(path, text):
     tokens = MD.parse(text)
     headings, aliases, blocks, links, prose = {}, set(), [], [], []
+
+    def read_html(content, line):
+        aliases.update(ALIAS.findall(content))
+        links.extend((line, s) for s in re.findall(r'(?:href|src)="([^"]+)"', content))
+
     for i, token in enumerate(tokens):
         line = token.map[0] + 1 if token.map else 0
         if token.type == "heading_open":
@@ -105,12 +136,11 @@ def parse(path, text):
             while anchor in headings:
                 suffix += 1
                 anchor = f"{slug(title)}-{suffix}"
-            headings[anchor] = (title, line, token.tag)
+            headings[anchor] = Heading(title, line, token.tag)
         if token.type in ("fence", "code_block"):
             blocks.append((line, token.info.strip(), token.content.strip()))
         if token.type == "html_block":
-            aliases.update(ALIAS.findall(token.content))
-            links.extend((line, s) for s in re.findall(r'(?:href|src)="([^"]+)"', token.content))
+            read_html(token.content, line)
         if token.type != "inline":
             continue
         target = None
@@ -123,13 +153,12 @@ def parse(path, text):
             elif child.type == "image":
                 links.append((line, child.attrGet("src")))
             elif child.type == "html_inline":
-                aliases.update(ALIAS.findall(child.content))
-                links.extend((line, s) for s in re.findall(r'(?:href|src)="([^"]+)"', child.content))
+                read_html(child.content, line)
             elif child.type in ("code_inline", "text") and tokens[i-1].type != "heading_open":
                 prose.append((line, child.content, target))
     require(not aliases.intersection(headings), f"{path}: conflicting alias")
     urls = {path} | {f"{path}#{s}" for s in set(headings) | aliases}
-    return headings, blocks, links, prose, urls
+    return Page(headings, blocks, links, prose, urls)
 
 
 def resolve(path, link):
@@ -143,9 +172,9 @@ def resolve(path, link):
 
 def check_pages(pages):
     parsed = {p: parse(p, t) for p, t in pages.items()}
-    urls = set().union(*(data[4] for data in parsed.values()))
-    for path, (_, _, links, _, _) in parsed.items():
-        for line, target in links:
+    urls = set().union(*(data.urls for data in parsed.values()))
+    for path, page in parsed.items():
+        for line, target in page.links:
             url = resolve(path, target)
             if url and url not in urls:
                 require("#" not in url and not url.endswith(".md") and
@@ -156,22 +185,22 @@ def check_pages(pages):
 
 def check_entries(parsed):
     contracts_by_name = contracts()
-    headings, blocks, links, _, _ = parsed[REF]
-    entries = [(title, line) for title, line, tag in headings.values() if tag != "h1"]
+    reference = parsed[REF]
+    entries = [(h.title, h.line) for h in reference.headings.values() if h.tag != "h1"]
     names = [name for name, _ in entries]
-    require(len(blocks) == len(entries), "coverage: expected one contract per entry")
+    require(len(reference.blocks) == len(entries), "coverage: expected one contract per entry")
     diff = set(names) ^ contracts_by_name.keys()
     require(not diff and len(names) == len(set(names)), f"coverage: {diff} or duplicate heading")
     for (name, start), (_, end) in zip(entries, entries[1:] + [("", sys.maxsize)]):
-        signatures = [code for line, kind, code in blocks if start < line < end and kind == "contract"]
+        signatures = [code for line, kind, code in reference.blocks if start < line < end and kind == "contract"]
         require(signatures == [contracts_by_name[name]], f"{REF}:{start} expected {contracts_by_name[name]}")
         require(any(start < line < end and (resolve(REF, link) or "").startswith(LEARN + "#")
-                    for line, link in links), f"{REF}:{start} needs Learn link")
-    terms = {title: LEARN + "#" + anchor for anchor, (title, _, tag) in parsed[LEARN][0].items()
-             if tag != "h1"}
+                    for line, link in reference.links), f"{REF}:{start} needs Learn link")
+    terms = {h.title: LEARN + "#" + anchor for anchor, h in parsed[LEARN].headings.items()
+             if h.tag != "h1"}
     for path in (LEARN, GUIDES, "README.md"):
-        for line, text, target in parsed[path][3]:
-            if path == "README.md" and line >= parsed[path][0]["project"][1]:
+        for line, text, target in parsed[path].prose:
+            if path == "README.md" and line >= parsed[path].headings["project"].line:
                 continue
             dest = resolve(path, target) if target else None
             for name in names:
@@ -200,7 +229,8 @@ def run_examples(parsed):
             with TestClient(app, base_url=BASE) as client, redirect_stdout(io.StringIO()):
                 with patch("httpx.get", client.get), patch("httpx.post", client.post), \
                         patch("socket.socket.connect", side_effect=ValueError("network disabled")):
-                    for path, (_, blocks, _, _, _) in parsed.items():
+                    for path, page in parsed.items():
+                        blocks = page.blocks
                         if path in ("README.md", GUIDES):
                             require(any(kind == "python" for _, kind, _ in blocks),
                                     f"{path}: missing runnable example")
@@ -233,6 +263,15 @@ def check(pages, previous):
     return urls
 
 
+def expect_failure(label, pages, previous, reason):
+    try:
+        check(pages, previous)
+    except ValueError as exc:
+        require(reason in str(exc), f"{label}: unexpected failure {exc}")
+    else:
+        raise ValueError(f"surviving mutation: {label}")
+
+
 def mutations(pages, urls):
     cases = [
         ("bad payload", "docs/product.md", '"npk":', '"unknown":', "example:"),
@@ -241,7 +280,7 @@ def mutations(pages, urls):
         ("missing", REF, "## DELETE /products/{product_id}", "Deleted", "coverage"),
         ("extra", REF, "# Reference", "# Reference\n\n## Stale", "coverage"),
         ("duplicate", REF, "# Reference", "# Reference\n\n## GET /health", "coverage"),
-        ("operation", LEARN, "[~GET /health~](reference.md#get-health)", "~GET /health~", "link GET"),
+        ("operation", LEARN, "[`GET /health`](reference.md#get-health)", "`GET /health`", "link GET"),
         ("concept", GUIDES, "[Product](learn.md#product)", "Product", "link concept"),
         ("return link", REF, "(learn.md#health-check)", "(learn.md)", "needs Learn"),
         ("page", GUIDES, "(learn.md#product)", "(gone.md)", "broken link"),
@@ -249,19 +288,11 @@ def mutations(pages, urls):
         ("alias", "README.md", '<a name="testing"></a>', "", "removed URLs"),
     ]
     for label, path, old, new, reason in cases:
-        changed = pages[path].replace(old.replace("~", chr(96)), new.replace("~", chr(96)), 1)
-        try:
-            check({**pages, path: changed}, urls if label == "alias" else set())
-        except ValueError as exc:
-            require(reason in str(exc), f"{label}: unexpected failure {exc}")
-        else:
-            raise ValueError(f"surviving mutation: {label}")
-    try:
-        check({k: v for k, v in pages.items() if k != "docs/qa/tooling.md"}, urls)
-    except ValueError as exc:
-        require("removed URLs" in str(exc), str(exc))
-    else:
-        raise ValueError("surviving page deletion")
+        require(old in pages[path], f"missing mutation target: {label}")
+        changed = pages[path].replace(old, new, 1)
+        expect_failure(label, {**pages, path: changed}, urls if label == "alias" else set(), reason)
+    remaining = {k: v for k, v in pages.items() if k != "docs/qa/tooling.md"}
+    expect_failure("page deletion", remaining, urls, "removed URLs")
     print(f"{len(cases)+1} negative checks passed")
 
 
@@ -283,7 +314,7 @@ def main():
         else:
             for path in files:
                 if path.endswith(".md"):
-                    previous.update(parse(path, git("show", args.base + ":" + path))[4])
+                    previous.update(parse(path, git("show", args.base + ":" + path)).urls)
     urls = check(pages, previous)
     expected = "".join(url + "\n" for url in sorted(urls))
     if args.write:
