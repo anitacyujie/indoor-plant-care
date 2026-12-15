@@ -81,6 +81,9 @@ def http_contracts():
                                    for k, v in fields.items())
             elif body:
                 request = shape(body["application/json"]["schema"])
+            if body:
+                presence = "required" if op["requestBody"].get("required", False) else "optional"
+                request = f"{request}:{presence}"
             status, response = next((k, v) for k, v in op["responses"].items()
                                     if k.startswith("2"))
             output = shape(response["content"]["application/json"]["schema"]) if "content" in response else "-"
@@ -118,11 +121,25 @@ class Heading:
 
 
 @dataclass
+class CodeBlock:
+    line: int
+    kind: str
+    code: str
+
+
+@dataclass
+class Prose:
+    line: int
+    text: str
+    target: str | None
+
+
+@dataclass
 class Page:
     headings: dict[str, Heading]
-    blocks: list[tuple[int, str, str]]
+    blocks: list[CodeBlock]
     links: list[tuple[int, str]]
-    prose: list[tuple[int, str, str | None]]
+    prose: list[Prose]
     urls: set[str]
 
 
@@ -165,7 +182,7 @@ def parse(path, text):
                 anchor = f"{slug(title)}-{suffix}"
             headings[anchor] = Heading(title, line, token.tag)
         if token.type in ("fence", "code_block"):
-            blocks.append((line, token.info.strip(), token.content.strip()))
+            blocks.append(CodeBlock(line, token.info.strip(), token.content.strip()))
         if token.type == "html_block":
             html.read(token.content, line)
         if token.type != "inline":
@@ -182,7 +199,7 @@ def parse(path, text):
             elif child.type == "html_inline":
                 html.read(child.content, line)
             elif child.type in ("code_inline", "text"):
-                prose.append((line, child.content, target))
+                prose.append(Prose(line, child.content, target))
     links.extend(html.links)
     aliases = html.aliases
     require(not aliases.intersection(headings), f"{path}: conflicting alias")
@@ -221,17 +238,19 @@ def check_entries(parsed):
     diff = set(names) ^ contracts_by_name.keys()
     require(not diff and len(names) == len(set(names)), f"coverage: {diff} or duplicate heading")
     for (name, start), (_, end) in zip(entries, entries[1:] + [("", sys.maxsize)]):
-        signatures = [code for line, kind, code in reference.blocks if start < line < end and kind == "contract"]
+        signatures = [block.code for block in reference.blocks
+                      if start < block.line < end and block.kind == "contract"]
         require(signatures == [contracts_by_name[name]], f"{REF}:{start} expected {contracts_by_name[name]}")
         require(any(start < line < end and (resolve(REF, link) or "").startswith(LEARN + "#")
                     for line, link in reference.links), f"{REF}:{start} needs Learn link")
     terms = {h.title: LEARN + "#" + anchor for anchor, h in parsed[LEARN].headings.items()
              if h.tag != "h1"}
     for path in (LEARN, GUIDES, "README.md"):
-        for line, text, target in parsed[path].prose:
+        for span in parsed[path].prose:
+            line, text = span.line, span.text
             if path == "README.md" and line >= parsed[path].headings["project"].line:
                 continue
-            dest = resolve(path, target) if target else None
+            dest = resolve(path, span.target) if span.target else None
             for name in names:
                 if re.search(r"(?<!\w)" + re.escape(name) + r"(?![\w/])", text):
                     require(dest == REF + "#" + slug(name), f"{path}:{line} link {name}")
@@ -241,19 +260,21 @@ def check_entries(parsed):
                         require(dest == home, f"{path}:{line} link concept {term}")
 
 
+def require_example(page, start, end, location):
+    require(any(start < block.line < end and block.kind == "python" and block.code
+                for block in page.blocks), f"{location} missing runnable example")
+
+
 def check_tasks(parsed):
     guide = parsed[GUIDES]
     starts = [h.line for h in guide.headings.values() if h.tag == "h2"]
     require(starts, "missing guide tasks")
     for start, end in zip(starts, starts[1:] + [sys.maxsize]):
-        require(any(start < line < end and kind == "python" and code
-                    for line, kind, code in guide.blocks),
-                f"{GUIDES}:{start} missing runnable example")
+        require_example(guide, start, end, f"{GUIDES}:{start}")
     readme = parsed["README.md"]
     start = readme.headings["quick-start"].line
     end = readme.headings["project"].line
-    require(any(start < line < end and kind == "python" and code
-                for line, kind, code in readme.blocks), "missing quick start example")
+    require_example(readme, start, end, "README.md:quick-start")
 
 
 def check_origin(request):
@@ -280,9 +301,9 @@ def run_examples(parsed):
                 with patch("httpx.get", client.get), patch("httpx.post", client.post), \
                         patch("socket.socket.connect", side_effect=ValueError("network disabled")):
                     for path, page in parsed.items():
-                        blocks = page.blocks
-                        for line, kind, code in blocks:
-                            location = f"{path}:{line}"
+                        for block in page.blocks:
+                            kind, code = block.kind, block.code
+                            location = f"{path}:{block.line}"
                             try:
                                 if kind == "python":
                                     exec(compile(code, location, "exec"), {})
@@ -335,12 +356,15 @@ def mutations(pages, urls):
         ("return link", REF, "(learn.md#health-check)", "(learn.md)", "needs Learn"),
         ("page", GUIDES, "(learn.md#product)", "(gone.md)", "broken link"),
         ("fragment", GUIDES, "(learn.md#product)", "(learn.md#gone)", "broken link"),
-        ("alias", "README.md", '<a name="testing"></a>', "", "removed URLs"),
     ]
     for label, path, old, new, reason in cases:
         require(old in pages[path], f"missing mutation target: {label}")
         changed = pages[path].replace(old, new, 1)
-        expect_failure(label, {**pages, path: changed}, urls if label == "alias" else set(), reason)
+        expect_failure(label, {**pages, path: changed}, set(), reason)
+    alias = '<a name="testing"></a>'
+    require(alias in pages["README.md"], "missing alias fixture")
+    no_alias = pages["README.md"].replace(alias, "", 1)
+    expect_failure("alias", {**pages, "README.md": no_alias}, urls, "removed URLs")
     remaining = {k: v for k, v in pages.items() if k != "docs/qa/tooling.md"}
     expect_failure("page deletion", remaining, urls, "removed URLs")
     without_last = pages[GUIDES].rsplit("```python", 1)[0]
@@ -355,7 +379,11 @@ def mutations(pages, urls):
             param["required"] = False
         with patch.object(app, "openapi", return_value=spec):
             expect_failure(field, pages, set(), "expected GET /products/{product_id}")
-    print(f"{len(cases)+4} negative checks passed")
+    spec = deepcopy(app.openapi())
+    spec["paths"]["/products"]["post"]["requestBody"]["required"] = False
+    with patch.object(app, "openapi", return_value=spec):
+        expect_failure("optional body", pages, set(), "expected POST /products ")
+    print(f"{len(cases)+6} negative checks passed")
 
 
 def main():

@@ -12,16 +12,18 @@ Run the checker from backend with `python tools/check_docs.py`. Run the negative
 
 | ID | Technique | Passing case | Mutations that must fail | Test | Mutation |
 |---|---|---|---|---|---|
-| D01 | Execution and contract comparison | Run the local examples on an empty disposable database and compare signatures with FastAPI | Invalid JSON payload, failing Python example, changed signature | `backend/tools/check_docs.py::mutations` (bad payload, bad example, signature, type, required, port, missing guide example) | ✓ 2026-12-15 |
+| D01 | Execution and contract comparison | Run the local examples on an empty disposable database and compare signatures with FastAPI | Invalid JSON payload, failing Python example, changed signature | `backend/tools/check_docs.py::mutations` (bad payload, bad example, signature, type, required, optional body, port, missing guide example) | ✓ 2026-12-15 |
 | D02 | Set equality | Match all operations and configuration names exactly once | Missing, duplicate and stale entries | `backend/tools/check_docs.py::mutations` (missing, extra, duplicate) | ✓ 2026-12-15 |
 | D03 | Graph traversal | Link each operation mention and each concept in task prose to its home. Link each entry back to Learn. | Plain operation, unlinked concept, missing return link | `backend/tools/check_docs.py::mutations` (operation, concept, return link, heading) | ✓ 2026-12-15 |
 | D04 | Resolution | Resolve pages and fragments relative to the source file | Unknown path and unknown fragment | `backend/tools/check_docs.py::mutations` (page, fragment, HTML) | ✓ 2026-12-15 |
-| D05 | Historical comparison | Retain every published page and heading, including aliases | Remove an alias or a page and regenerate the list | `backend/tools/check_docs.py::mutations` (alias, page deletion) | ✓ 2026-12-15 |
+| D05 | Historical comparison | Retain every published page and heading, including aliases | Remove an alias or a page and regenerate the list | `backend/tools/check_docs.py::mutations` (alias, page deletion) and `backend/tests/tools/test_docs_history.py::test_regenerated_inventory` | ✓ 2026-12-15 |
 
-All 19 mutations failed for the intended reason. The checker changes in-memory copies and verifies the clean files first. Run it with a trusted checkout because it executes Python examples.
+All 20 mutations failed for the intended reason. The checker changes in-memory copies and verifies the clean files first. Run it with a trusted checkout because it executes Python examples.
 
 Use synthetic examples only. Keep the external reader offline.
 
 ## Gaps
 
-No open gaps for D01–D05. On 2026-12-15, the original checker missed six independent mutations. D01 now rejects the wrong port, a missing second task example, a changed path parameter type and a changed required flag. D03 rejects an unlinked operation in a heading. D04 rejects a missing destination in a single-quoted HTML attribute. The original documents and OpenAPI definition remain unchanged after each case.
+D01 caught the optional request body after an initial miss. D05 runs a second, independent matrix in CI. Each temporary Git repository starts with either Markdown alone or a tracked URL inventory. Remove a page or an alias, regenerate the list and verify that checking against the original tree rejects the missing URL. All four cases passed on 2026-12-15. Disabling base loading in memory caused each case to fail because no exception was raised.
+
+On 2026-12-15, the original checker missed six independent mutations. D01 now rejects the wrong port, a missing second task example, a changed path parameter type and a changed required flag. D03 rejects an unlinked operation in a heading. D04 rejects a missing destination in a single-quoted HTML attribute. The original documents and OpenAPI definition remain unchanged after each case.

@@ -1,6 +1,6 @@
 # Reference
 
-Signatures list the operation, any parameters (`location:name:type:presence`), request body, success status and result. A dash means no body. Configuration signatures show the default or credential requirement.
+Signatures list the operation, any parameters (`location:name:type:presence`), request body, success status and result. The request suffix indicates whether the body is required or optional. A dash means no body. Configuration signatures show the default or credential requirement.
 
 ## GET /health
 
@@ -15,7 +15,7 @@ Learn about [health check](learn.md#health-check).
 ## POST /products
 
 ```contract
-POST /products ProductCreate 201 ProductRead
+POST /products ProductCreate:required 201 ProductRead
 ```
 
 Accepts the [Product fields](product.md#1-shape-api). Returns the saved record with its ID and creation time. A duplicate brand and name returns 409. Invalid fields return 422.
@@ -45,7 +45,7 @@ Learn about [product](learn.md#product).
 ## PUT /products/{product_id}
 
 ```contract
-PUT /products/{product_id} path:product_id:integer:required ProductCreate 200 ProductRead
+PUT /products/{product_id} path:product_id:integer:required ProductCreate:required 200 ProductRead
 ```
 
 Pass an integer ID and all [Product fields](product.md#1-shape-api). Replaces the directions and returns the updated record with the original ID and timestamp. Errors include 404 for an unknown ID, 409 for a name collision and 422 for invalid input.
@@ -65,7 +65,7 @@ Learn about [product](learn.md#product).
 ## POST /products/draft
 
 ```contract
-POST /products/draft photos[] 200 LabelDraftResponse
+POST /products/draft photos[]:required 200 LabelDraftResponse
 ```
 
 Send one to four files for one label as repeated multipart `photos` fields. Each JPEG, PNG, GIF or WebP file may contain up to 7 MiB. Configure [the API key](#anthropic_api_key) first. Returns extraction, proposed data, problems and call metadata without saving a record. See [draft processing](product.md#5-ai-draft-from-a-label-photo). Oversized files return 413. Unsupported formats return 415. Invalid input, refusal or a product count other than one returns 422. An unusable model response returns 502. Provider unavailability returns 503.
@@ -75,7 +75,7 @@ Learn about [label draft](learn.md#label-draft).
 ## POST /growing-media
 
 ```contract
-POST /growing-media GrowingMediumCreate 201 GrowingMediumRead
+POST /growing-media GrowingMediumCreate:required 201 GrowingMediumRead
 ```
 
 Send a nonblank `name`, a `method` of `soil`, `semi_hydro` or `hydro`, and optional `notes`. Supply `components` with a [material ID](../backend/app/growing_media/schemas.py) and positive integer `parts`. Use `component` equal to `other` with a `name` for unlisted materials. Only hydro permits an empty mix. Returns the saved recipe. Duplicate names return 409. Invalid or repeated ingredients return 422.
@@ -105,7 +105,7 @@ Learn about [growing medium](learn.md#growing-medium).
 ## PUT /growing-media/{medium_id}
 
 ```contract
-PUT /growing-media/{medium_id} path:medium_id:integer:required GrowingMediumCreate 200 GrowingMediumRead
+PUT /growing-media/{medium_id} path:medium_id:integer:required GrowingMediumCreate:required 200 GrowingMediumRead
 ```
 
 Pass the integer ID and [complete recipe](#post-growing-media). Returns the replacement including its components. Errors include 404 for an unknown ID, 409 for a name collision and 422 for invalid input.

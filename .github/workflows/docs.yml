@@ -20,6 +20,8 @@ jobs:
         with:
           python-version: '3.13'
       - run: python -m pip install -r requirements-dev.txt
+      - name: Verify regenerated URLs against both Git baseline formats
+        run: python -m pytest -v tests/tools/test_docs_history.py
       - name: Check examples, coverage, cross-links, links and historical URLs
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
