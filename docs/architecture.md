@@ -17,11 +17,11 @@ Routes validate input and obtain identity on the server. The application resolve
 1. Send a request ID, action, occurrence time, distinct pot IDs and expected versions, plus product and actual amount when applicable.
 2. Within the workspace, check the request ID and payload fingerprint before freshness checks. Return the prior outcome for a matching retry and reject conflicting reuse.
 3. Validate the product and all targets. Store one operation, one event per pot and product snapshots. Check every conditional update count. Roll back the entire transaction on stale versions or failure.
-4. Derive row summaries from effective events ordered by occurrence time. Preserve entry time separately. Undo targets the operation and preserves unrelated later writes. A failed save leaves the selection available for retry.
+4. Derive row summaries from effective events ordered by occurrence time. Preserve entry time separately. Undo targets the operation and preserves unrelated later writes. On failure keep the unsaved form intact and show a retry action. On conflict refresh stale versions before resubmission. Follow the [timeline and calendar rules](PRD.md#v01-decisions-after-review).
 
 ## Data and migration
 
-Use stable pot IDs and workspace-scoped request uniqueness. Preserve existing product IDs and directions during migration. New personal dose and archive fields start empty. Snapshot the actual amount, units and product identity. Reject deletion that would erase referenced history. Keep legacy unknown products confined to import.
+Use stable pot IDs and workspace-scoped request uniqueness. Preserve each product ID. Create one initial formulation per legacy product. Attach its existing NPK values, basis and ordered label directions to that version. New personal dose and archive fields start empty. Snapshot the actual amount, units and product identity. Reject deletion that would erase referenced history. Keep legacy unknown products confined to import.
 
 Use separate credentials, sessions, databases, file stores and backups for demo and private installations. Fail closed on missing configuration. Use synthetic fixtures for both sides of isolation tests. Verify restore before cutover. See [QA](qa/workspace.md).
 

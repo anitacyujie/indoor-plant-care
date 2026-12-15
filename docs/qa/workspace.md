@@ -14,15 +14,15 @@ When implementing W01, replace invalid API fixtures that rely on absent NPK or e
 | W06 | Decision table | Water, wet feed, dry feed and silica each change only their specified dates. Backdating preserves newer dates. | test_event_effects |
 | W07 | State transition | Same request retried once yields one event per pot. Changed payload with reused ID fails. Stale second pot rolls back the first. | test_batch_atomicity |
 | W08 | Sequence | Two same-name pots. Undo first batch after a later action. Later action survives. | test_targeted_undo |
-| W09 | Mobile journey | Search, select matches, remove one, cancel, retry, open detail, return. Selection, visible row and scroll remain stable. | test_mobile_list |
+| W09 | Mobile journey | Search, select matches, remove one, cancel, retry, open detail, return. Trigger a stale write. Show an unsaved error and retain dose, note, occurrence time and selection. Resolve the conflict and retry successfully once. Selection, visible row and scroll remain stable. | test_mobile_list |
 | W10 | Isolation | Anonymous and unrelated identities cannot read or write private records. Reset synthetic demo and verify independent fixture unchanged. | test_workspace_isolation |
-| W11 | Migration | Upgrade populated SQLite fixture. Compare IDs, directions and order. Archive and personal dose start empty. Accept missing NPK after upgrade. Reject partial NPK. Verify existing directions survive. Recover into a fresh file and compare. | test_upgrade_and_restore |
+| W11 | Migration | Upgrade populated SQLite fixture. For two products with distinct NPK, compare IDs, all three percentages, basis and direction order on each initial formulation. Repeat after restore. Archive and personal dose start empty. Accept missing NPK after upgrade. Reject partial NPK. Verify existing directions survive. Recover into a fresh file and compare. | test_upgrade_and_restore |
 | W12 | Decision table | Liquid and powdered supplements both leave last feed unchanged. A liquid fertilizer updates feed. | test_role_effects |
 | W13 | Sequence | Same formula twice keeps one version. Different formula creates a second version under the same product. Old history survives. | test_formulation_history |
 | W14 | Equivalence | Create two named doses without a label direction. Choose one and override for a single use. Neither preset changes. | test_named_doses |
 | W15 | Sequence | Apply one product and dose to ten pots. Remove one mistaken event. Nine remain unchanged and linked to the original batch. | test_batch_correction |
 | W16 | State transition | Keep two versions selectable. Copy named doses only on confirmation. Edit the copy. Original stays unchanged. Switch back and check displayed dose. | test_version_doses |
-| W17 | Mobile journey | Confirm 3 ml/L once for five pots without entering volumes. Each event shows 3 ml/L on the intended version. Missing dose blocks submission. | test_confirm_concentration |
+| W17 | Mobile journey | Use water and feed from both the row and bottom selection bar. On first feed enter the dose. Test saving a preset and declining it separately. Confirm 3 ml/L once for five pots without entering volumes. Each event shows 3 ml/L on the intended version. Missing dose blocks submission. | test_confirm_concentration |
 | W18 | State transition | Archive one version, backdate its use explicitly, verify it stays archived, then reactivate. Other versions remain unchanged. | test_archived_formulation |
 | W19 | Regression | Correct a label typo without creating another version. Preserve recorded dose and snapshot. | test_correct_formulation |
 | W20 | Decision table | Switch versions with and without a default. A one-off override never becomes the default. Save a preset only by opt-in. | test_default_dose |
@@ -30,6 +30,8 @@ When implementing W01, replace invalid API fixtures that rely on absent NPK or e
 | W22 | Boundary | Delete a backdated event. Exclude it immediately. Restore just before day 30. On separate fixtures reject at and after expiry. Repeat cleanup and check other records survive. | test_recovery_window |
 | W23 | Ordering | Add an older event later. Preserve the latest eligible selection. Delete and restore the latest event to verify recalculation. | test_latest_by_occurrence |
 | W24 | Access | Owner can sign in. Reject anonymous reads, writes and restores. No public registration. | test_owner_access |
+| W25 | Equivalence | Create two pots with only the same name. Check distinct IDs and empty timelines. | test_name_only_pots |
+| W26 | Boundary | Use two UTC instants on the same UTC date across local midnight. Verify separate local dates and UTC persistence. Backdate the first known event and verify the timeline starts there. | test_local_timeline |
 
 For release, verify that private and demo configurations cannot call the label reader. Keep the isolated draft tests with a fake client.
 
