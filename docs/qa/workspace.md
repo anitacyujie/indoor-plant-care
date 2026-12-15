@@ -4,6 +4,16 @@ Draft for owner review. [Requirements](../PRD.md#v01-workflow) and [existing pro
 
 When implementing W01, replace invalid API fixtures that rely on absent NPK or empty directions with malformed supplied data, such as partial NPK. Keep rollback coverage.
 
+## Risks
+
+- High (R1, R4, R5). Missing or misassigned history after retries, corrections or migration. Compare complete fixtures and unrelated records.
+- High (R3, R6). Live label calls or access to private data in the wrong installation. Use isolated fake clients and test anonymous access.
+- Medium. Lost input and unstable rows interrupt mobile care. Exercise both entry points and recovery.
+
+## Gaps
+
+W01–W27 are unimplemented acceptance cases. Implement each with its owning v0.1 ticket after case review. Replace each proposed name with a file and test identifier when the test lands. Record a dated mutation result before closing that rule. All mutation results below are pending.
+
 | ID | Technique | Cases and expected result | Proposed test |
 |---|---|---|---|
 | W01 | Equivalence partitions | On mobile verify no NPK inputs or missing-NPK prompt. Personal dose is optional. For each role supply brand, name, role and form. Omit NPK and omit directions or send []. Both create and read back. Missing or blank required fields fail. Malformed supplied directions still fail. | test_minimal_product |
@@ -32,7 +42,6 @@ When implementing W01, replace invalid API fixtures that rely on absent NPK or e
 | W24 | Access | Owner can sign in. Reject anonymous reads, writes and restores. No public registration. | test_owner_access |
 | W25 | Equivalence | Create two pots with only the same name. Check distinct IDs and empty timelines. | test_name_only_pots |
 | W26 | Boundary | Use two UTC instants on the same UTC date across local midnight. Verify separate local dates and UTC persistence. Backdate the first known event and verify the timeline starts there. | test_local_timeline |
-
-For release, verify that private and demo configurations cannot call the label reader. Keep the isolated draft tests with a fake client.
+| W27 | Configuration matrix | In private and demo installations assert that draft requests cannot reach the label reader. Keep an isolated positive test using a fake client. | test_reader_isolation |
 
 Once implemented, W01 replaces the required fields in PRD-01, mandatory fertilizer NPK in PRD-10 and the empty-list rejection in PRD-20. Verify both the schema and SQLite constraints. Preserve validation of supplied NPK values and basis. Keep the current suite green until the first red test. Review label draft completeness separately from manual entry. For each rule record a targeted mutation, observed failure and restoration in the feature plan. Run the full checklist before committing.

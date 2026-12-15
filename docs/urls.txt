@@ -156,7 +156,10 @@ docs/qa/core.md#rules-and-tests
 docs/qa/core.md#scope
 docs/qa/core.md#test-plan-core-and-migrations
 docs/qa/documentation.md
+docs/qa/documentation.md#checks
 docs/qa/documentation.md#documentation-checks
+docs/qa/documentation.md#gaps
+docs/qa/documentation.md#risks
 docs/qa/growing_media.md
 docs/qa/growing_media.md#components
 docs/qa/growing_media.md#gaps
@@ -207,6 +210,8 @@ docs/qa/tooling.md#rules-and-tests
 docs/qa/tooling.md#scope
 docs/qa/tooling.md#test-plan-pre-commit-checks
 docs/qa/workspace.md
+docs/qa/workspace.md#gaps
+docs/qa/workspace.md#risks
 docs/qa/workspace.md#workspace-v01-qa-plan
 docs/reference.md
 docs/reference.md#anthropic_api_key
