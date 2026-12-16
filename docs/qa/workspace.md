@@ -54,6 +54,7 @@ Targeted mutations of the API rules on 2026-12-16, each in a temporary copy, res
 - W31 caught a 31-character limit, removed trimming, a 31-character or untrimmed database CHECK, a 201-name limit, an empty list, invalid names skipped instead of rejected (also caught by `test_invalid_name_rejects_request` alone) and a non-strict body.
 - W32 caught a removed replay lookup, an ignored fingerprint and replayed pots in reverse order.
 - W09 caught newest-first order. Removing `ORDER BY id` survived: equivalent on SQLite, which returns this table in insertion order. The clause keeps creation order explicit.
+- W24 caught mounting the pots router without the owner session: 13 denial, cross-site and replay cases failed. The pot cases passed when first written because the router was mounted behind the session from its first commit.
 - `test_invalid_name_rejects_request` and `test_unknown_field_rejects_request` passed when first written because the name and size limits already rejected the whole body; the mutations above show they fail when that behavior breaks.
 
 Line numbers in mobile errors count the pasted text as shown, including skipped blank lines. The server reports list positions; the page maps them back. HTTP checks cannot prove scroll position or focus; the mobile journey covers those. Archiving, renaming and deleting pots are outside T03.
