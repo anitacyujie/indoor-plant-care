@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.database import Base, create_db_engine, get_session
 from app.main import app
 from app.pots.models import Pot, PotCreation
+from app.pots.router import fingerprint
 from tools.local_access import HEADER
 
 UNKNOWN_DATES = {"last_watered_at": None, "last_fed_at": None, "last_supplemented_at": None}
@@ -131,12 +132,12 @@ def restartable(private_client, provider, tmp_path):
     open_storage()
     private_client.headers[HEADER] = provider.assertion()
     assert private_client.post("/session").status_code == 204
-    yield private_client, open_storage
+    yield private_client, open_storage, url
     engines[-1].dispose()
 
 
 def test_list_order(restartable):
-    client, reopen = restartable
+    client, reopen, _ = restartable
     assert client.get("/pots").json() == []
 
     create(client, ["C", "A", "B"])
@@ -151,3 +152,35 @@ def test_list_order(restartable):
 
     create(client, ["Z"])
     assert [pot["name"] for pot in client.get("/pots").json()] == expected + ["Z"]
+
+
+@pytest.mark.parametrize("competing_names", [["A", "B"], ["Other"]], ids=["identical", "other-names"])
+def test_concurrent_replay(restartable, monkeypatch, competing_names):
+    """A competing request with the same ID commits after this one looked it up."""
+    client, _, url = restartable
+    request_id = str(uuid4())
+    competitor = create_db_engine(url)
+    looked_up = Session.get
+
+    def get_then_lose_race(session, model, key, *args, **kwargs):
+        found = looked_up(session, model, key, *args, **kwargs)
+        if model is PotCreation and key == request_id and found is None and not competitor_ids:
+            with Session(competitor) as other:
+                creation = PotCreation(request_id=request_id, fingerprint=fingerprint(competing_names),
+                                       pots=[Pot(name=name) for name in competing_names])
+                other.add(creation)
+                other.commit()
+                competitor_ids.extend(pot.id for pot in creation.pots)
+        return found
+
+    competitor_ids = []
+    monkeypatch.setattr(Session, "get", get_then_lose_race)
+    response = create(client, ["A", "B"], request_id)
+    competitor.dispose()
+
+    if competing_names == ["A", "B"]:
+        assert response.status_code == 201
+        assert [pot["id"] for pot in response.json()] == competitor_ids
+    else:
+        assert response.status_code == 409
+    assert [pot["id"] for pot in client.get("/pots").json()] == competitor_ids

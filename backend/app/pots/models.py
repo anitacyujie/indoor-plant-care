@@ -35,6 +35,7 @@ class Pot(Base):
         # trim() only removes spaces; Pydantic strips all whitespace first.
         CheckConstraint(
             f"length(name) BETWEEN 1 AND {MAX_NAME_LENGTH} AND name = trim(name)",
+            # The name is in the migration; rename it there too if MAX_NAME_LENGTH changes.
             name="pot_name_trimmed_1_to_30",
         ),
     )

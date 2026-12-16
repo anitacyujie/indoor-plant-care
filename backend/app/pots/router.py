@@ -11,8 +11,9 @@ import json
 
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
-from app.core.api import SessionDep, commit_or_conflict
+from app.core.api import SessionDep
 from app.pots.models import Pot, PotCreation
 from app.pots.schemas import PotRead, PotsCreate
 
@@ -28,19 +29,30 @@ def to_read(pot: Pot) -> PotRead:
     return PotRead(id=pot.id, name=pot.name)
 
 
+def replay(earlier_creation: PotCreation, sent_fingerprint: str) -> list[PotRead]:
+    """The pots an earlier request created, if it sent the same names."""
+    if earlier_creation.fingerprint != sent_fingerprint:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Request ID already used for other names")
+    return [to_read(pot) for pot in earlier_creation.pots]
+
+
 @router.post("", status_code=status.HTTP_201_CREATED)
 def create_pots(data: PotsCreate, session: SessionDep) -> list[PotRead]:
-    request_id, sent = str(data.request_id), fingerprint(data.names)
-    earlier = session.get(PotCreation, request_id)
-    if earlier is not None:
-        if earlier.fingerprint != sent:
-            raise HTTPException(status.HTTP_409_CONFLICT, "Request ID already used for other names")
-        return [to_read(pot) for pot in earlier.pots]
+    request_id, sent_fingerprint = str(data.request_id), fingerprint(data.names)
+    earlier_creation = session.get(PotCreation, request_id)
+    if earlier_creation is not None:
+        return replay(earlier_creation, sent_fingerprint)
 
     pots = [Pot(name=name) for name in data.names]
-    session.add(PotCreation(request_id=request_id, fingerprint=sent, pots=pots))
-    # Two identical requests racing past the lookup: the second hits the key.
-    commit_or_conflict(session, "pot_creations.request_id", "Request ID already used")
+    session.add(PotCreation(request_id=request_id, fingerprint=sent_fingerprint, pots=pots))
+    try:
+        session.commit()
+    except IntegrityError as error:
+        # The same request, resent, committed after our lookup: answer as a replay.
+        if "pot_creations.request_id" not in str(error.orig):
+            raise
+        session.rollback()
+        return replay(session.get(PotCreation, request_id), sent_fingerprint)
     return [to_read(pot) for pot in pots]
 
 
