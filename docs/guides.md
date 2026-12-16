@@ -1,15 +1,15 @@
 # Guides
 
+Run either Python example from `backend/` in a fresh interpreter with the [Quick start](../README.md#quick-start) environment. Each uses a temporary in-memory database and a synthetic [owner session](learn.md#owner-session). The examples work offline. Closing the client discards the records.
+
 ## Register a [Product](learn.md#product)
 
-Save one synthetic [Product](learn.md#product) and print its ID.
+Register a supplement with a [Label direction](learn.md#label-direction) and its [Label dose](learn.md#label-dose). For fertilizer, supply the [nutrient analysis](learn.md#nutrient-analysis) too. Check the [field rules](product.md#1-shape-api).
 
-1. Complete the [Quick start](../README.md#quick-start). Use a fresh local database.
-2. Use a supplement for this example. For fertilizer, supply the [nutrient analysis](learn.md#nutrient-analysis). Choose a [Label direction](learn.md#label-direction) and copy its [Label dose](learn.md#label-dose). Check the [field rules](product.md#1-shape-api).
-3. Run this complete example once. It calls [`POST /products`](reference.md#post-products).
+Save with [`POST /products`](reference.md#post-products), then look up the ID with [`GET /products/{product_id}`](reference.md#get-productsproduct_id).
 
 ```python
-import httpx
+from tools.local_access import local_owner
 
 data = {
     "brand": "Example",
@@ -21,21 +21,22 @@ data = {
         "frequency": {"kind": "as_needed"},
     }],
 }
-response = httpx.post("http://127.0.0.1:8000/products", json=data)
-assert response.status_code == 201, response.text
-print(response.json()["id"])
+with local_owner() as client:
+    response = client.post("/products", json=data)
+    assert response.status_code == 201, response.text
+    item_id = response.json()["id"]
+    saved = client.get(f"/products/{item_id}")
+    saved.raise_for_status()
+    assert saved.json()["name"] == "Sample"
+    print(item_id)
 ```
 
 ## Save a [Growing medium](learn.md#growing-medium)
 
-Save a [Growing medium](learn.md#growing-medium) and print its recipe.
-
-1. Start with the [Quick start](../README.md#quick-start) and an unused recipe name.
-2. Choose the ingredients and parts for [`POST /growing-media`](reference.md#post-growing-media).
-3. Run the complete example once.
+Save a recipe with [`POST /growing-media`](reference.md#post-growing-media) and verify the proportions with [`GET /growing-media/{medium_id}`](reference.md#get-growing-mediamedium_id).
 
 ```python
-import httpx
+from tools.local_access import local_owner
 
 recipe = {
     "name": "Example mix",
@@ -45,7 +46,13 @@ recipe = {
         {"component": "perlite", "parts": 1},
     ],
 }
-response = httpx.post("http://127.0.0.1:8000/growing-media", json=recipe)
-assert response.status_code == 201, response.text
-print(response.json()["components"])
+with local_owner() as client:
+    response = client.post("/growing-media", json=recipe)
+    assert response.status_code == 201, response.text
+    item_id = response.json()["id"]
+    saved = client.get(f"/growing-media/{item_id}")
+    saved.raise_for_status()
+    parts = {row["component"]: row["parts"] for row in saved.json()["components"]}
+    assert parts == {"bark": 2, "perlite": 1}
+    print(parts)
 ```

@@ -2,6 +2,12 @@
 
 Signatures list the operation, any parameters (`location:name:type:presence`), request body, success status and result. The request suffix indicates whether the body is required or optional. A dash means no body. Configuration signatures show the default or credential requirement.
 
+All catalogue operations require a valid `Cf-Access-Jwt-Assertion` header from Cloudflare Access and the [owner session](learn.md#owner-session) cookie. All writes, including sign-in and sign-out, require an `Origin` matching [APP_ORIGIN](#app_origin). A missing or invalid credential can return 401, a disallowed account or origin returns 403 and unavailable access configuration or key retrieval returns 503.
+
+<a name="post-productsdraft"></a>
+
+Photo scanning is disabled. The private application does not mount `POST /products/draft`. See [isolated reader checks](product.md#5-ai-draft-from-a-label-photo).
+
 ## GET /health
 
 ```contract
@@ -11,6 +17,26 @@ GET /health - 200 object
 Takes no arguments. Returns an object with `status` set to `ok`. No application errors are defined.
 
 Learn about [health check](learn.md#health-check).
+
+## POST /session
+
+```contract
+POST /session - 204 -
+```
+
+Requires the configured owner's Access assertion and a matching Origin. Sets a Secure, HttpOnly, SameSite=Strict cookie with a fixed 30-day session limit. No public registration.
+
+Learn about the [owner session](learn.md#owner-session).
+
+## POST /logout
+
+```contract
+POST /logout - 204 -
+```
+
+Revokes the signed-in session and clears its cookie. The browser then goes to `/cdn-cgi/access/logout` to end Access sessions across the organization. To sign back in, obtain a new Access assertion issued more than 30 seconds after logout. An assertion issued during that delay remains ineligible.
+
+Learn about the [owner session](learn.md#owner-session).
 
 ## POST /products
 
@@ -28,7 +54,7 @@ Learn about [product](learn.md#product).
 GET /products - 200 list[ProductRead]
 ```
 
-Takes no arguments. Returns all records ordered by brand and name, ignoring case. An empty collection returns an empty array. No application errors are defined.
+Takes no arguments. Returns all records ordered by brand and name, ignoring case. An empty collection returns an empty array.
 
 Learn about [product](learn.md#product).
 
@@ -62,16 +88,6 @@ Deletes the record and its directions by integer ID. Returns no body. An unknown
 
 Learn about [product](learn.md#product).
 
-## POST /products/draft
-
-```contract
-POST /products/draft photos[]:required 200 LabelDraftResponse
-```
-
-Send one to four files for one label as repeated multipart `photos` fields. Each JPEG, PNG, GIF or WebP file may contain up to 7 MiB. Configure [the API key](#anthropic_api_key) first. Returns extraction, proposed data, problems and call metadata without saving a record. See [draft processing](product.md#5-ai-draft-from-a-label-photo). Oversized files return 413. Unsupported formats return 415. Invalid input, refusal or a product count other than one returns 422. An unusable model response returns 502. Provider unavailability returns 503.
-
-Learn about [label draft](learn.md#label-draft).
-
 ## POST /growing-media
 
 ```contract
@@ -88,7 +104,7 @@ Learn about [growing medium](learn.md#growing-medium).
 GET /growing-media - 200 list[GrowingMediumRead]
 ```
 
-Takes no arguments. Returns an array ordered by name, ignoring case. No application errors are defined.
+Takes no arguments. Returns an array ordered by name, ignoring case.
 
 Learn about [growing medium](learn.md#growing-medium).
 
@@ -122,6 +138,46 @@ Deletes a recipe and its components by integer ID. Returns no body. An unknown I
 
 Learn about [growing medium](learn.md#growing-medium).
 
+## APP_ORIGIN
+
+```contract
+APP_ORIGIN unset
+```
+
+Exact HTTPS origin of the private application, including the port if nonstandard. Omit paths and the trailing slash.
+
+Learn about the [owner session](learn.md#owner-session).
+
+## ACCESS_ISSUER
+
+```contract
+ACCESS_ISSUER unset
+```
+
+Trusted Access team URL in the form `https://<team>.cloudflareaccess.com` with no trailing slash. The application uses this issuer's public keys to verify signed assertions.
+
+Learn about the [owner session](learn.md#owner-session).
+
+## ACCESS_AUDIENCE
+
+```contract
+ACCESS_AUDIENCE unset
+```
+
+Application audience tag from Cloudflare Access. Assertions for another application cannot grant access.
+
+Learn about the [owner session](learn.md#owner-session).
+
+## OWNER_EMAIL
+
+```contract
+OWNER_EMAIL unset
+```
+
+Exact email address of the single Google account allowed to use this catalogue. Restrict the Access policy to the same account.
+
+Learn about the [owner session](learn.md#owner-session).
+
 ## DATABASE_URL
 
 ```contract
@@ -138,7 +194,7 @@ Learn about [storage](learn.md#storage).
 ANTHROPIC_API_KEY required-for-reader
 ```
 
-Provider secret for live photo requests. Leave it unset for local CRUD. Missing credentials can prevent client initialization. Keep secrets out of version control.
+Leave this provider secret unset. The private application disables scanning even if a key is present.
 
 Learn about [label draft](learn.md#label-draft).
 
@@ -148,6 +204,6 @@ Learn about [label draft](learn.md#label-draft).
 LABEL_MODEL claude-opus-5-5
 ```
 
-Optional provider model ID for photo requests. An unavailable model can cause the request to fail.
+Model ID for the isolated reader. This setting cannot enable scanning.
 
 Learn about [label draft](learn.md#label-draft).

@@ -7,7 +7,11 @@ import anthropic
 import pytest
 
 from app.label_reading.reader import MAX_IMAGE_BYTES, MAX_PHOTOS, PROMPT_VERSION, get_anthropic_client
-from app.main import app
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from app.label_reading.router import router as draft_router
+from app.products.router import router as products_router
 from fake_anthropic import EXTRACTION, REQUEST, FakeClient, response, status_error, text_block
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"rest of a png"
@@ -18,11 +22,20 @@ WEBP = b"RIFF\x00\x00\x00\x00WEBPVP8 " + b"rest of a webp"
 
 
 @pytest.fixture
+def client(isolated_client):
+    sandbox = FastAPI()
+    sandbox.include_router(draft_router)
+    sandbox.include_router(products_router)
+    sandbox.dependency_overrides.update(isolated_client.app.dependency_overrides)
+    return TestClient(sandbox)
+
+
+@pytest.fixture
 def model(client):
     """Installs a fake Claude client; set .result to what the model returns."""
     fake = FakeClient(response())
-    app.dependency_overrides[get_anthropic_client] = lambda: fake
-    return fake  # the client fixture clears the override afterwards
+    client.app.dependency_overrides[get_anthropic_client] = lambda: fake
+    return fake
 
 
 def upload(client, data=PNG, filename="label.png", content_type="image/png"):

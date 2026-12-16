@@ -6,6 +6,16 @@ You need to tell two bottles apart, keep their instructions straight and remembe
 
 Before entering data, check that the server answers. A health check tests the application route. An OK response from [`GET /health`](reference.md#get-health) does not test a database write. Next, decide where records belong.
 
+## Owner session
+
+On a phone, open `/` through Cloudflare Access and use the configured Google account. There is no public registration. Access sends a signed assertion to the server. [`POST /session`](reference.md#post-session) checks it and sets a private cookie. Each catalogue request needs both credentials. The session lasts at most 30 days from sign-in. Activity does not extend it, and losing Access authorization can interrupt it earlier.
+
+A successful empty list means there are no records. If loading fails, retry. If your session has expired, sign in again to see the same records.
+
+When you sign out, [`POST /logout`](reference.md#post-logout) revokes the application session and clears the cookie. The browser then starts [Access logout](https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/session-management/), which also signs you out of other Access applications in that organization. Sign in afresh to return.
+
+The [guides](guides.md) simulate Access locally. They do not connect to Google or configure a live deployment.
+
 ## Storage
 
 Two development servers can show different records. Storage determines which database a server opens. For example, a server using [`DATABASE_URL`](reference.md#database_url) can open a separate test database. The following records live in that database.
@@ -32,18 +42,11 @@ Transcribing a dense label can introduce errors. A Label extraction records what
 
 ## Label draft
 
-A transcription may need corrections. A Label draft turns the [Label extraction](#label-extraction) into a proposed [Product](#product). For example, [`POST /products/draft`](reference.md#post-productsdraft) can return a proposed name for review without saving it.
+A transcription may need corrections. A Label draft turns the [Label extraction](#label-extraction) into a proposed [Product](#product). The [photo route](reference.md#post-productsdraft) is disabled in the private application. Isolated tests exercise the reader with a fake provider.
 
 ### Draft problem
 
 A missing field can prevent confirmation. A Draft problem identifies the field to correct. For example, supply a missing brand before [registering the Product](guides.md#register-a-product).
-
-<details>
-<summary>When photos leave the server</summary>
-
-The reader sends images to an external provider. Check the [credential](reference.md#anthropic_api_key) and [model](reference.md#label_model) before sending any image. Live calls may cost money.
-
-</details>
 
 ## Growing medium
 
