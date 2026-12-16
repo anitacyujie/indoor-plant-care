@@ -1,6 +1,6 @@
 # Workspace v0.1 QA plan
 
-Draft for owner review. The Stories column refers to the numbered stories in [Spec #2](https://github.com/anitacyujie/indoor-plant-care/issues/2). Use that specification and the owning ticket for v0.1 acceptance. Existing product tests document the shipping API until the corresponding change lands. These mappings describe planned coverage only. [Requirements](../PRD.md#v01-workflow) and [product acceptance rules](products.md). See the T02 results below for implemented coverage. Other tests remain proposed.
+Draft for owner review. The Stories column refers to the numbered stories in [Spec #2](https://github.com/anitacyujie/indoor-plant-care/issues/2). Use that specification and the owning ticket for v0.1 acceptance. Existing product tests document the shipping API until the corresponding change lands. The T02 rows distinguish verified catalogue behavior from planned extensions. [Requirements](../PRD.md#v01-workflow) and [product acceptance rules](products.md). See the T02 results below for implemented coverage. Other tests remain proposed.
 
 When implementing W01, replace invalid API fixtures that rely on absent NPK or empty directions with malformed supplied data, such as partial NPK. Keep rollback coverage.
 
@@ -25,6 +25,13 @@ Targeted mutations caught on 2026-12-16 in isolated copies, followed by clean co
 - W24 owner access caught a missing HttpOnly flag. Sign-in rejected removed signature, issuer, audience, token type, expiry and owner checks. The denial matrix caught each unguarded router, a missing subject check and cross-site writes.
 - W24 expiry caught an inclusive deadline. Replay caught skipped revocation and acceptance of an old assertion separately.
 - W27 caught a reconnected reader. W28 caught reporting failure as empty and omitting the Access logout redirect.
+
+**Owner-approved review follow-up.** Isolated mutations and clean controls verified on 2026-12-16.
+
+- W24 · `test_access.py::test_sign_out_and_replay` — With controlled time, reject an assertion issued at exactly 30 seconds after logout and accept one issued at 31 seconds. Never restore the revoked cookie. ✓ 2026-12-16. Caught acceptance at exactly 30 seconds. The original implementation passed.
+- W24 · `test_access.py::test_session_expiry` — Start a second session later. After the first expires, sign in again and read the original catalogue with the still-valid second cookie. ✓ 2026-12-16. Both expiry cases caught cleanup that deleted sessions a day early. Both passed with the original cleanup.
+- W28 · `test_mobile.py::test_sign_out_during_load` — Fail the first request after successful sign-in and keep sign-out available. Retry, hold the second response and sign out. Deliver it late while logout is pending. Private content must stay hidden. ✓ Caught a hidden sign-out button and a stale response restoring the catalogue separately.
+- W28 · `test_mobile.py::test_mobile_collection_states` — If a new assertion is too early, explain how to obtain a fresh one and offer an explicit Access restart. Verify recovery with an eligible assertion. Render the legacy additive role as Supplement without changing stored data. ✓ Caught removal of the restart action and the legacy display name separately.
 
 ## Risks
 

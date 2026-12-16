@@ -12,7 +12,7 @@ On a phone, open `/` through Cloudflare Access and use the configured Google acc
 
 A successful empty list means there are no records. If loading fails, retry. If your session has expired, sign in again to see the same records.
 
-When you sign out, [`POST /logout`](reference.md#post-logout) revokes the application session and clears the cookie. The browser then starts [Access logout](https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/session-management/), which also signs you out of other Access applications in that organization. Sign in afresh to return.
+When you sign out, [`POST /logout`](reference.md#post-logout) revokes the application session and clears the cookie. The browser then starts [Access logout](https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/session-management/), which also signs you out of other Access applications in that organization. Sign in afresh to return. If you signed back in too quickly, wait at least 30 seconds after logout, choose Restart Access, then reopen your bookmark to obtain fresh credentials.
 
 The [guides](guides.md) simulate Access locally. They do not connect to Google or configure a live deployment.
 

@@ -10,6 +10,7 @@ import sys
 from contextlib import nullcontext, redirect_stdout
 from copy import deepcopy
 from dataclasses import dataclass
+from functools import partial
 from html.parser import HTMLParser
 from pathlib import Path
 from unittest.mock import patch
@@ -295,8 +296,8 @@ def check_tasks(parsed):
     require_example(readme, start, end, "README.md:quick-start")
 
 
-def check_origin(request):
-    require(str(request.url).startswith(BASE + "/"), f"wrong example origin: {request.url}", code="wrong-origin")
+def check_origin(expected, request):
+    require(str(request.url).startswith(expected + "/"), f"wrong example origin: {request.url}", code="wrong-origin")
 
 
 def run_examples(parsed):
@@ -304,10 +305,6 @@ def run_examples(parsed):
 
     def offline():
         raise ValueError("live reader disabled")
-
-    def check_guide_origin(request):
-        require(str(request.url).startswith(ORIGIN + "/"),
-                f"wrong example origin: {request.url}", code="wrong-origin")
 
     # Windows needs a socket pair to start each client's event loop.
     # Start both before denying network connections to the examples.
@@ -321,8 +318,8 @@ def run_examples(parsed):
         patch("tools.local_access.local_owner", return_value=nullcontext(demo)),
         patch("socket.socket.connect", side_effect=ValueError("network disabled")),
     ):
-        client.event_hooks["request"].append(check_origin)
-        demo.event_hooks["request"].append(check_guide_origin)
+        client.event_hooks["request"].append(partial(check_origin, BASE))
+        demo.event_hooks["request"].append(partial(check_origin, ORIGIN))
         for path, page in parsed.items():
             for block in page.blocks:
                 kind, code = block.kind, block.code
@@ -393,6 +390,8 @@ def mutations(pages, urls):
     cases = [
         TextMutation(label="port", path="README.md", old="8000/health",
                      new="8888/health", reason="wrong-origin"),
+        TextMutation(label="guide origin", path=GUIDES, old='client.post("/products"',
+                     new='client.post("https://elsewhere.example.test/products"', reason="wrong-origin"),
         TextMutation(label="heading", path=GUIDES, old="# Guides",
                      new="# Guides\n\n### Call `GET /health`", reason="operation-link"),
         TextMutation(label="HTML", path=LEARN, old="# Learn",

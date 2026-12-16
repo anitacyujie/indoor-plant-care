@@ -24,6 +24,22 @@ def assertion(provider, case):
 INVALID = ["missing", "forged", "expired", "issuer", "audience", "other", "global"]
 
 
+def create_catalogue(client, product, medium):
+    records = {}
+    for path, data in [("/products", product), ("/growing-media", medium)]:
+        response = client.post(path, json=data)
+        assert response.status_code == 201
+        records[path] = response.json()
+    return records
+
+
+def assert_catalogue_unchanged(client, records):
+    for path, original in records.items():
+        response = client.get(path)
+        assert response.status_code == 200
+        assert response.json() == [original]
+
+
 def test_owner_catalogue_access(private_client, provider, product, medium):
     client = private_client
     client.headers[HEADER] = provider.assertion()
@@ -78,9 +94,7 @@ def test_denied_catalogue_access(private_client, provider, product, medium, case
     valid = provider.assertion()
     client.headers[HEADER] = valid
     assert client.post("/session").status_code == 204
-    records = {}
-    for path, data in [("/products", product), ("/growing-media", medium)]:
-        records[path] = client.post(path, json=data).json()
+    records = create_catalogue(client, product, medium)
 
     if case in INVALID:
         client.headers[HEADER] = assertion(provider, case)
@@ -107,8 +121,7 @@ def test_denied_catalogue_access(private_client, provider, product, medium, case
     client.headers.update({HEADER: valid, "Origin": ORIGIN})
     if case != "cross-site":
         assert client.post("/session").status_code == 204
-    for path, original in records.items():
-        assert client.get(path).json() == [original]
+    assert_catalogue_unchanged(client, records)
 
 
 @pytest.mark.parametrize("offset", [0, 1])
@@ -118,9 +131,11 @@ def test_session_expiry(private_client, provider, product, medium, offset):
         client.headers[HEADER] = provider.assertion()
         result = client.post("/session")
         old_cookie = result.cookies["__Host-workspace"]
-        records = {}
-        for path, data in [("/products", product), ("/growing-media", medium)]:
-            records[path] = client.post(path, json=data).json()
+        records = create_catalogue(client, product, medium)
+        clock.move_to("2030-01-02 00:00:00")
+        client.headers[HEADER] = provider.assertion()
+        client.cookies.clear()
+        second_cookie = client.post("/session").cookies["__Host-workspace"]
         clock.move_to("2030-01-30 23:59:59")
         client.headers[HEADER] = provider.assertion()
         client.cookies.clear()
@@ -137,8 +152,10 @@ def test_session_expiry(private_client, provider, product, medium, offset):
         client.cookies.clear()
         client.headers[HEADER] = provider.assertion()
         assert client.post("/session").status_code == 204
-        for path, original in records.items():
-            assert client.get(path).json() == [original]
+        assert_catalogue_unchanged(client, records)
+        client.cookies.clear()
+        client.cookies.set("__Host-workspace", second_cookie)
+        assert_catalogue_unchanged(client, records)
 
 
 def test_sign_out_and_replay(client, provider, product):
@@ -155,7 +172,11 @@ def test_sign_out_and_replay(client, provider, product):
         assert client.post("/session").status_code == 401
         client.cookies.clear()
         assert client.post("/session").status_code == 401
-        clock.tick(31)
+        clock.tick(30)
+        at_limit = provider.assertion()
+        assert client.post("/session", headers={HEADER: at_limit}).status_code == 401
+        clock.tick(1)
+        assert client.post("/session", headers={HEADER: at_limit}).status_code == 401
         assert client.post("/session").status_code == 401
         client.headers[HEADER] = provider.assertion()
         assert client.post("/session").status_code == 204

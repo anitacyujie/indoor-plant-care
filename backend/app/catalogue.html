@@ -80,23 +80,36 @@ async function request(path, method = "GET") {
   if (!result.ok) throw result.status;
   if (method === "GET") return result.json();
 }
+let generation = 0;
 async function load(signIn = false) {
+  const current = ++generation;
   show("Loading…");
   try {
     if (signIn) await request("/session", "POST");
-    const products = await request("/products");
+    if (current !== generation) return;
     logout.hidden = false;
+    const products = await request("/products");
+    if (current !== generation) return;
     const media = await request("/growing-media");
+    if (current !== generation) return;
     if (!products.length && !media.length) return show("Your catalogue is empty");
     state.hidden = true;
-    group("Products", products, p => p.brand + " · " + p.type.replaceAll("_", " "));
+    group("Products", products, p => p.brand + " · " + (p.type === "additive" ? "Supplement" : p.type.replaceAll("_", " ")));
     group("Growing media", media, m => m.method + " · " + m.components.length + " ingredients");
   } catch (status) {
+    if (current !== generation) return;
+    if (signIn && status === 401) {
+      logout.hidden = true;
+      return show("A fresh sign-in is needed",
+        "Wait at least 30 seconds after signing out. Restart Access, then reopen your bookmark and sign in. This signs you out of other apps in this Access organization.",
+        "Restart Access", () => location.assign("/cdn-cgi/access/logout"));
+    }
     if (status === 401 || status === 403) return signedOut();
     show("Couldn’t load your catalogue", "Check your connection and try again.", "Retry", () => load());
   }
 }
 logout.onclick = async () => {
+  ++generation;
   logout.disabled = true;
   show("Signing out…");
   try {
@@ -107,7 +120,7 @@ logout.onclick = async () => {
     logout.disabled = false;
   }
 };
-addEventListener("pagehide", () => show("Loading…"));
+addEventListener("pagehide", () => { ++generation; show("Loading…"); });
 addEventListener("pageshow", () => { logout.disabled = false; load(); });
 </script>
 </html>
