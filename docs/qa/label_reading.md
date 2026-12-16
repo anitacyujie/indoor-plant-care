@@ -1,5 +1,7 @@
 # Test plan: Label reading (AI 1)
 
+Live scanning is deferred. [Ticket #3](https://github.com/anitacyujie/indoor-plant-care/issues/3) preserves draft behavior before manual registration changes. Run LR-02 through LR-04 again with #7. A complete synthetic label yields a draft. Missing expected fertilizer NPK and missing or incomplete directions still produce actionable warnings. Check [W27](workspace.md) separately in both installations.
+
 Feature doc: [`docs/product.md` §5](../product.md#5-ai-draft-from-a-label-photo). Code: `backend/app/label_reading/`. Tests: `backend/tests/label_reading/`.
 
 ## Goal
@@ -8,16 +10,16 @@ A label photo becomes a product **draft** that is never saved by itself, never c
 
 There are two kinds of checks, with different jobs:
 - **Unit tests** (fake Claude client, no network, no cost) check the code: the request, the error mapping, the cost, and how an extraction becomes a draft.
-- **The eval** (real model, run by hand) checks the model: how often each field is read correctly from real photos, by prompt version and model.
+- **The deferred eval** (real model, run by hand) checks the model: how often each field is read correctly from real photos, by prompt version and model.
 
 ## Scope
 
-In: `LabelExtraction`, `draft_from_extraction`, `read_label` (request, response handling, errors, cost, logging), `POST /products/draft`, and the eval.
+In: `LabelExtraction`, `draft_from_extraction`, `read_label` (request, response handling, errors, cost, logging), `POST /products/draft`, with the live eval deferred.
 Out: saving the confirmed draft (that is `POST /products`, see [`products.md`](products.md)); the UI.
 
 ## Risks
 
-R3 the model fills in a value the label does not show, R7 an external failure becomes a 500 or a wrong draft, plus:
+R14 unintended provider access, R3 the model fills in a value the label does not show, R7 an external failure becomes a 500 or a wrong draft, plus:
 - **R3a** the image or the API key ends up in logs.
 - **R3b** a large or wrong file costs a model call.
 
@@ -83,4 +85,6 @@ These are instructions in the prompt. A unit test can only check that the prompt
 
 ## Gaps
 
-- **Eval set (LR-E1 to LR-E5):** not built yet. Next step of the roadmap. Each eval case needs a photo, an owner-checked expected extraction, and per-field scoring; each run records prompt version, model, accuracy, cost, and latency. It gets its own section in this plan when it is designed.
+LR-02–04 cover current behavior. Repeat them after splitting draft validation from manual registration. Confirm with a fake client that relaxing manual omission rules cannot suppress draft problems. Record the new mutation result with the change.
+
+- **Eval set (LR-E1 to LR-E5):** deferred beyond v0.1. Each eval case needs a photo, an owner-checked expected extraction, and per-field scoring; each run records prompt version, model, accuracy, cost, and latency. It gets its own section in this plan when it is designed.

@@ -13,7 +13,7 @@ Out: secrets that do not match a known pattern (e.g. a password typed into code)
 
 ## Risks
 
-R6 a secret is committed; plus **false alarms** (a placeholder or a test blocks a clean commit, which tempts people to bypass the hook).
+R6 a secret is committed; R13 **false alarms** (a placeholder or a test blocks a clean commit, which tempts people to bypass the hook).
 
 ## Rules and tests
 

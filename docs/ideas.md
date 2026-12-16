@@ -2,16 +2,20 @@
 
 Ideas that came up during development but are out of scope for now. Each entry notes why it was deferred and what it depends on.
 
+## Label scanning
+
+Keep the existing reader and tests. [Manual registration](PRD.md#deferred-label-scanning) takes priority over further evaluation or a scanning UI.
+
 ## Data model
 
 ### Shared medium component reference data
 A `medium_components` reference list describing each component's properties: drainage, aeration, moisture retention, stability, nutrients.
 - **Why:** the UI could explain why a growing medium is put together the way it is.
-- **Depends on:** GrowingMedium (roadmap step 1).
+- **Depends on:** GrowingMedium.
 
 ### Plant supports (e.g. moss poles)
-A moss pole is a support, not the growing medium in the pot: a Monstera on a moss pole still grows in its aroid mix. For now it goes in the group's notes.
-- **Idea:** a supports field on groups (moss pole, coir pole, trellis), possibly with a reminder to re-wet or top up the moss.
+A moss pole is a support, not the growing medium in the pot: a Monstera on a moss pole still grows in its aroid mix. See the [roadmap](roadmap.md) for per-pot moss pole tracking.
+- **Idea:** a supports field on pots (moss pole, coir pole, trellis), possibly with a reminder to re-wet or top up the moss.
 - **When:** if users want reminders for it.
 
 ### Weight or volume basis for liquid concentrations
@@ -52,9 +56,11 @@ Two media with different names but the same method and the same components and p
 
 ## User features
 
+Group concepts below are exploratory. The unit of care is a pot.
+
 ### Environment conditions per group (e.g., humidity)
 Plants in the same family can need different humidity (Philodendron and Anthurium more than Monstera and pothos), which is one reason groups are defined by care rather than taxonomy. Plans and logs cover care actions (fertilize, repot, water), not conditions.
-- **Idea:** a target humidity range (and maybe light) on each group, shown alongside its plans.
+- **Idea:** a target humidity range on each group, shown alongside its plans.
 - **When:** after the core works.
 
 ### Copy a group
@@ -75,7 +81,7 @@ A diary for individual plants: growth over time, photos, and notes. Off by defau
 - **Main new work:** photo storage. Photos go neither in the database nor in git: local files in development, object storage (e.g. S3) once deployed.
 - **Possible AI angle:** diagnosing problems from a plant photo (deficiency, pests, sunburn) as another system to evaluate.
 - **Also the base for:** plant experiments (below), which need individual plants to compare.
-- **Depends on:** pots (roadmap step 7).
+- **Depends on:** pots.
 
 ### Plant experiments (citizen science)
 Users run controlled experiments with their own plants, e.g. two plants of the same cultivar, same spot, different fertilizer, and record the results over time.
@@ -85,11 +91,13 @@ Users run controlled experiments with their own plants, e.g. two plants of the s
 - **Feeding back into care data:** never overwrite sourced data. Add aggregated results as a separate source type (`community_experiment`) shown alongside other sources.
 - **Privacy:** photos and location need explicit consent.
 - **Depends on:** optional individual plant profiles, which are out of the MVP; groups are too coarse to compare two plants.
-- **Scope:** after roadmap steps 1-6. A first version could be single-user only (no aggregation).
+- **Scope:** A first version could be single-user only (no aggregation).
 
 ## Testing
 
-### Automated mutation testing with mutmut (roadmap step 3)
+<a name="automated-mutation-testing-with-mutmut-roadmap-step-3"></a>
+
+### Automated mutation testing with mutmut
 So far every test was verified by hand: break the code with a targeted change, confirm the test fails, restore. These scripts are not kept in the repo. Automate it once Docker exists.
 - **Tool: mutmut.** Most widely used Python mutation tester, actively maintained. It needs `fork()`, so it does not run natively on Windows ("you must run inside WSL"); run it inside the backend Docker container instead.
 - **Keep it separate from the normal test run.** It reruns the suite once per mutant, so it is far slower. Run it on demand (later: nightly in CI), not on every `pytest`.

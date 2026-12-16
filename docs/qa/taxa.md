@@ -1,6 +1,6 @@
 # Test plan: Taxa reference list
 
-Code: `backend/app/taxa/`. Data: `backend/data/taxa.json`. Tests: `backend/tests/taxa/`. Design: CLAUDE.md, "Taxa reference list" under Data model and Conventions.
+Code: `backend/app/taxa/`. Data: `backend/data/taxa.json`. Tests: `backend/tests/taxa/`. See [taxon ID conventions](../../AGENTS.md#conventions).
 
 ## Goal
 
@@ -13,7 +13,7 @@ Out: whether a genus really belongs to its family (checked by hand against GBIF 
 
 ## Risks
 
-R8 reference data is invalid or changes ids (groups would point at a missing genus).
+R8 reference data is invalid or changes ids (dependent records would point at a missing genus).
 
 ## Rules and tests
 
@@ -44,4 +44,4 @@ Files: **S** `test_taxa.py` (schema rules on small lists), **F** `test_taxa_data
 
 ## Gaps
 
-- **TX-15: released ids are never removed or renamed** (CLAUDE.md Conventions). Not tested: the database cannot enforce it (groups store taxa ids without a foreign key), so a test is the only guard. Proposed: a test that every id in a committed snapshot of released ids (e.g. `backend/tests/taxa/released_ids.txt`) is still in `taxa.json`; adding ids is fine, removing one fails. Decision needed before groups store taxa ids (roadmap step 2).
+- **TX-15: released ids are never removed or renamed** ([repository conventions](../../AGENTS.md#conventions)). Not tested: the database cannot enforce it (future records may store taxa ids without a foreign key), so a test is the only guard. Proposed: a test that every id in a committed snapshot of released ids (e.g. `backend/tests/taxa/released_ids.txt`) is still in `taxa.json`; adding ids is fine, removing one fails. Decision needed before future records may store taxa ids (roadmap step 2).

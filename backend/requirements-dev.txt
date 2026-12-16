@@ -1,2 +1,4 @@
 -r requirements.txt
 pytest
+httpx
+markdown-it-py>=3,<5

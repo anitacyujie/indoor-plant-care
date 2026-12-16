@@ -1,10 +1,12 @@
 # Product
 
-A **product** is a fertilizer or care product as its label describes it: who makes it, what it contains, and how the label says to use it. Products are shared, non-personal reference data; how a particular user feeds a particular group belongs to a care plan (not built yet).
+> Current API rules. [W01](qa/workspace.md) proposes optional NPK and directions for manual registration. Supplied values still require validation.
+
+Start with the [Product concept](learn.md#product).
 
 This document covers the whole Product feature: the API shape, the validation rules, the tables, the endpoints, and the AI draft from a label photo.
 
-```
+```text
                     ┌──────────────────────────────┐
   label photo ────► │ POST /products/draft          │  AI 1: Claude reads the label,
                     │ (nothing saved)               │  the server checks the result
@@ -15,9 +17,9 @@ This document covers the whole Product feature: the API shape, the validation ru
                                    │
                                    ▼
   form / JSON  ───► POST /products ───► ProductCreate ───► products
-                    PUT  /products/{id}  (validation)       product_label_directions
-                    GET  /products[/{id}] ◄── ProductRead ◄──┘
-                    DELETE /products/{id}
+                    PUT  /products/{product_id}  (validation)       product_label_directions
+                    GET  /products[/{product_id}] ◄── ProductRead ◄──┘
+                    DELETE /products/{product_id}
 ```
 
 ## 1. Shape (API)
@@ -56,9 +58,9 @@ Each **label direction** is one dose and how often to apply it, in the units pri
 |---|---|---|
 | `application` | `soil` / `hydroponic` / `foliar` | Required. How the direction is applied: watering plants in soil, a hydroponic or semi-hydro reservoir, or a leaf spray |
 | `amount` | number | Greater than 0 |
-| `amount_unit` | `ml` / `g` / `tsp` / `tbsp` | |
+| `amount_unit` | `ml` / `g` / `tsp` / `tbsp` / `fl_oz` / `cup` / `pump` / `drop` | |
 | `water_volume` | number | Greater than 0 |
-| `water_unit` | `L` / `gal` | |
+| `water_unit` | `L` / `gal` / `qt` / `pt` / `cup` / `fl_oz` | |
 | `frequency` | `{"kind": "interval", "days": N}`, `{"kind": "every_watering"}`, or `{"kind": "as_needed"}` | `days` is a whole number greater than 0, and only allowed for `interval`. A `foliar` direction cannot be `every_watering` |
 | `use` | text or `null` | What the direction is for, e.g. "maintenance" |
 | `details` | text | Optional, defaults to `""`. The rest of the instruction as printed, e.g. "for the first 2 or 3 waterings" |
@@ -81,7 +83,7 @@ All objects reject unknown fields, so a typo such as `"dilutoin"` is an error ra
 
 **Frequency is a discriminated union.** `kind` decides which shape applies, like a sealed interface with three records in Java. "Every watering" and "as needed" are not a number of days, so each is its own kind instead of `days: null`. `as_needed` exists because some directions print no schedule (a leaf spray for deficient plants); without it the user would have to invent one.
 
-**Each direction says how it is applied.** A care plan will offer only the directions that fit its group's growing medium (soil directions for a soil mix, hydroponic ones for semi-hydro or water). Free text in `use` cannot be matched reliably, so `application` is a fixed list. Foliar sprays can go on any group.
+**Each direction says how it is applied.** The application field distinguishes soil, hydroponic and foliar directions.
 
 **Flat list, grouped in the UI.** The API keeps one list of directions, each with its `application`, rather than nesting them under `soil` / `hydroponic` / `foliar`. It matches the table (one row per direction), keeps the label's order, and correcting a wrong application is one field instead of moving the direction between lists. Grouping for display is the UI's job.
 
@@ -121,15 +123,7 @@ CHECK constraints repeat the single-row schema rules, so writers other than the 
 
 ## 4. Endpoints
 
-In `backend/app/products/router.py`.
-
-| Method | Path | Result |
-|---|---|---|
-| `POST` | `/products` | `201` with the product; `409` if brand and name already exist (ignoring case); `422` if invalid |
-| `GET` | `/products` | All products, sorted by brand, then name, ignoring case; directions are loaded in one extra query, not one per product |
-| `GET` | `/products/{id}` | `404` if not found |
-| `PUT` | `/products/{id}` | Replaces every field and all directions; `id` and `created_at` stay; `409` when renamed into another product |
-| `DELETE` | `/products/{id}` | `204`; the directions go with it |
+See the [Product operations](reference.md#post-products).
 
 **Conversion.** The API nests what the tables keep flat (`npk` is four columns; `frequency` is two), so `fill_product` and `product_to_read` convert by hand in both directions.
 
@@ -139,19 +133,19 @@ In `backend/app/products/router.py`.
 
 ## 5. AI draft from a label photo
 
-`POST /products/draft` (in `backend/app/label_reading/router.py`) uploads a photo and returns a draft. **Nothing is saved**: the user checks the draft and saves it with `POST /products`.
+Review the [Label draft](learn.md#label-draft) before [saving a Product](reference.md#post-products).
 
-```
+```text
 photo ─► size and format check ─► read_label (Claude) ─► LabelExtraction ─► draft_from_extraction ─► LabelDraftResponse
           413 / 415, no model call    422 / 502 / 503                          ProductCreate validates
 ```
 
-**Upload checks**, before the model is called so a wrong file costs nothing: at most 7 MB (the API's 10 MB limit applies after base64 encoding, which adds a third), and JPEG, PNG, GIF, or WebP as told by the file's first bytes, not its name or declared type.
+See [photo requirements and errors](reference.md#post-productsdraft).
 
 **`LabelExtraction`** is what the model returns (structured output). It is looser than `ProductCreate` on purpose: a field the label does not show, or that cannot be read, is `null` rather than guessed. Each direction keeps its `source_text` (the instruction as printed), and the model lists `uncertain_fields` it read but is not sure of.
 
-**What the prompt reads** (version `label-v3`, in `reader.py`). Directions for indoor plants: soil, hydroponic, and foliar. Outdoor and equipment (siphon mixer, injector) directions go to `skipped_directions` with a reason. "Do not infer" has four stated exceptions, each visible to the user:
-- **Ranges:** the lower dose and the longer interval, listed in `lower_end_fields` (underfeeding is safer).
+**What the prompt reads** ([current prompt](../backend/app/label_reading/reader.py)). Directions for indoor plants: soil, hydroponic, and foliar. Outdoor and equipment (siphon mixer, injector) directions go to `skipped_directions` with a reason. "Do not infer" has four stated exceptions, each visible to the user:
+- **Ranges:** the lower dose and the longer interval, listed in `lower_end_fields` for review.
 - **Context:** a line that leaves out the water volume or frequency takes it from the line just before it.
 - **Application:** a heading ("Hydroponics:") applies to the lines under it; a houseplant heading means soil; with no heading, soil, listed in `uncertain_fields`.
 - **Frequency:** when none is printed, a hydroponic dose is `every_watering` (it is the strength of the nutrient solution) and a leaf spray is `as_needed`; anything else stays null.
@@ -162,7 +156,6 @@ photo ─► size and format check ─► read_label (Claude) ─► LabelExtrac
 
 **The call record.** Each response includes the model requested and the model that served it (a server-side fallback can re-run a declined request on another model), the prompt version, input and output tokens, latency, and cost at list price. Every call also logs one line with these, without the image.
 
-**Errors.** The model declining to read the image is `422` (try another photo); an answer that is cut off or not a valid extraction is `502`; the API being busy, unreachable, or rejecting our key or billing is `503`.
 
 Code, in `backend/app/label_reading/`: `reader.py` (prompt, model call, cost), `drafts.py` (draft), `schemas.py` (`LabelExtraction`, `LabelDraftResponse`), `router.py` (endpoint).
 
@@ -170,8 +163,10 @@ Code, in `backend/app/label_reading/`: `reader.py` (prompt, model call, cost), `
 
 The test plan, with every rule, its cases, the tests that check it, and its mutation result, is in [`docs/qa/products.md`](qa/products.md) (products) and [`docs/qa/label_reading.md`](qa/label_reading.md) (the AI draft).
 
-## 7. Open questions and work in progress
+<a name="7-open-questions-and-work-in-progress"></a>
 
-- **Eval set**: real label photos with owner-checked answers, measuring per-field accuracy, cost, and latency by prompt version and model. The first case is SUPERthrive Grow (hydroponic, soil, foliar, and skipped directions on one label). Its foliar wording is also a prompt example for `details`, so other labels are needed to measure that field fairly.
-- **Which directions fit semi-hydro** (likely the hydroponic ones) is decided with care plans, not here.
+## 7. Deferred work
+
+- Label evaluation is deferred. See the [scope decision](PRD.md#deferred-label-scanning).
+- **Which directions fit semi-hydro** is decided with care plans, not here.
 - **Deferred**: NPK soft warnings, w/w vs. w/v basis for liquids (needed for dose math), secondary nutrients and micronutrients as fields, keeping the upper end of a range, optimistic locking for concurrent edits, per-field error locations for list-wide rules. See `docs/ideas.md`.

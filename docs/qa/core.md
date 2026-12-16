@@ -1,6 +1,6 @@
 # Test plan: Core and migrations
 
-Code: `backend/app/core/`, `backend/app/main.py`, `backend/migrations/`. Tests: `backend/tests/core/`, `backend/tests/test_main.py`, `backend/tests/test_migrations.py`. Design: CLAUDE.md Conventions.
+Code: `backend/app/core/`, `backend/app/main.py`, `backend/migrations/`. Tests: `backend/tests/core/`, `backend/tests/test_main.py`, `backend/tests/test_migrations.py`. Design: [repository conventions](../../AGENTS.md#conventions).
 
 ## Goal
 
@@ -36,4 +36,4 @@ Files: **COL** `core/test_columns.py`, **DB** `core/test_database.py`, **API** `
 
 ## Gaps
 
-None known.
+Current infrastructure checks remain in force. For #6, run [W11](workspace.md) against a populated database and a fresh restore. Compare data and constraints directly. For #7 verify the old mandatory fertilizer NPK constraint is gone while partial NPK remains invalid. Both changes await implementation and mutation checks.
