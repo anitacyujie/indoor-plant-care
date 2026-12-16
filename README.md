@@ -37,6 +37,8 @@ assert response.json() == {"status": "ok"}
 print(response.json())
 ```
 
+The local server starts without private access credentials. Try the [offline guides](docs/guides.md) to save and retrieve synthetic records in an isolated [owner session](docs/learn.md#owner-session).
+
 <a name="data"></a>
 <a name="data-model"></a>
 <a name="design-decisions"></a>
@@ -51,7 +53,7 @@ print(response.json())
 
 ## Project
 
-Keep the development server local. See [current API behavior](docs/reference.md) and the [planned v0.1 workflow](docs/PRD.md#v01-workflow).
+The mobile view at `/` lets one owner inspect products and growing media through Google sign-in and Cloudflare Access. Private data stays unavailable without [access configuration](docs/reference.md#app_origin). Public registration and label scanning are disabled. Keep the development server local. For the mobile test, use installed Chrome or run `python -m playwright install chromium` in the active development environment. See [current API behavior](docs/reference.md) and the [planned v0.1 workflow](docs/PRD.md#v01-workflow).
 
 - [Requirements](docs/PRD.md) · [Spec and tickets](https://github.com/anitacyujie/indoor-plant-care/issues/2) · [Roadmap](docs/roadmap.md)
 - [Glossary](GLOSSARY.md) · [Architecture and decisions](docs/architecture.md) · [Product internals](docs/product.md)

@@ -1,8 +1,37 @@
 # Workspace v0.1 QA plan
 
-Draft for owner review. The Stories column refers to the numbered stories in [Spec #2](https://github.com/anitacyujie/indoor-plant-care/issues/2). Use that specification and the owning ticket for v0.1 acceptance. Existing product tests document the shipping API until the corresponding change lands. These mappings describe planned coverage only. [Requirements](../PRD.md#v01-workflow) and [product acceptance rules](products.md). All tests below are proposed. Mutation results pending.
+Draft for owner review. The Stories column refers to the numbered stories in [Spec #2](https://github.com/anitacyujie/indoor-plant-care/issues/2). Use that specification and the owning ticket for v0.1 acceptance. Existing product tests document the shipping API until the corresponding change lands. The T02 rows distinguish verified catalogue behavior from planned extensions. [Requirements](../PRD.md#v01-workflow) and [product acceptance rules](products.md). See the T02 results below for implemented coverage. Other tests remain proposed.
 
 When implementing W01, replace invalid API fixtures that rely on absent NPK or empty directions with malformed supplied data, such as partial NPK. Keep rollback coverage.
+
+## T02 owner review
+
+Owner-approved cases for [T02](https://github.com/anitacyujie/indoor-plant-care/issues/4), story 43. Use a synthetic catalogue, an isolated database, controlled time and locally signed Cloudflare Access assertions. The private installation accepts one configured Google account. No live provider, private identifiers or paid calls. Paths below are relative to `backend/tests/`.
+
+| Rule and test | Technique and expected result |
+|---|---|
+| W24 · `test_access.py::test_owner_catalogue_access` | Through same-origin HTTP, use a valid owner assertion to sign in at `POST /session`. Expect a Secure, HttpOnly, SameSite cookie. With both credentials, create, list, read, replace and delete a product and a growing medium. Verify values and unaffected records through owner reads. No public signup. |
+| W24 · `test_access.py::test_denied_catalogue_access` | Across all ten operations, use existing IDs and valid bodies. Deny anonymous, expired and unrelated sessions. Pair a valid cookie with missing, forged, expired, wrong-issuer, wrong-audience or other-account assertions. Deny a valid assertion alone on data routes. Return no private data and verify no changes through a fresh authorized read. |
+| W24 · `test_access.py::test_private_sign_in_restrictions` | Reject those invalid assertions at sign-in too. Missing trust configuration, unavailable verification keys and direct requests with only identity headers grant no access. Reject cross-site sign-in, writes and logout, leaving records and session state intact. |
+| W24 · `test_access.py::test_session_expiry` | Reopen just before the fixed 30-day limit. Deny at and after the limit even after recent use. An expired assertion blocks access immediately. Fresh sign-in recovers the same IDs and values. |
+| W24 · `test_access.py::test_sign_out_and_replay` | `POST /logout` revokes the session before success, clears the cookie and initiates Access logout. Immediately retry with the old cookie and a still-valid assertion, then with the old assertion alone at sign-in. Neither restores access. Fresh authentication recovers the saved catalogue. |
+| W27 · `label_reading/test_private_reader.py::test_reader_isolation` | Submit a valid photo to `POST /products/draft` anonymously and as owner. Expect denial and zero external reader calls in both cases. Keep the isolated fake-client success and no-save controls. |
+| W28 · `test_mobile.py::test_mobile_collection_states` | In a mobile browser open `/`, choose Google via a simulated provider, inspect both catalogues and reopen while signed in. Distinguish signed out or expired, successful empty, populated and load failure. Retry restores data. After logout, Back reveals no private content. No demo marker. |
+
+Keep catalogue regressions with an authenticated fixture. HTTP checks cannot prove browser history behavior. The simulated journey cannot verify live Google or Access configuration. Extend coverage to pots in T03, care in T06, demo isolation in T20 and file, export and restore operations when available.
+
+Targeted mutations caught on 2026-12-16 in isolated copies, followed by clean controls.
+
+- W24 owner access caught a missing HttpOnly flag. Sign-in rejected removed signature, issuer, audience, token type, expiry and owner checks. The denial matrix caught each unguarded router, a missing subject check and cross-site writes.
+- W24 expiry caught an inclusive deadline. Replay caught skipped revocation and acceptance of an old assertion separately.
+- W27 caught a reconnected reader. W28 caught reporting failure as empty and omitting the Access logout redirect.
+
+**Owner-approved review follow-up.** Isolated mutations and clean controls verified on 2026-12-16.
+
+- W24 · `test_access.py::test_sign_out_and_replay` — With controlled time, reject an assertion issued at exactly 30 seconds after logout and accept one issued at 31 seconds. Never restore the revoked cookie. ✓ 2026-12-16. Caught acceptance at exactly 30 seconds. The original implementation passed.
+- W24 · `test_access.py::test_session_expiry` — Start a second session later. After the first expires, sign in again and read the original catalogue with the still-valid second cookie. ✓ 2026-12-16. Both expiry cases caught cleanup that deleted sessions a day early. Both passed with the original cleanup.
+- W28 · `test_mobile.py::test_sign_out_during_load` — Fail the first request after successful sign-in and keep sign-out available. Retry, hold the second response and sign out. Deliver it late while logout is pending. Private content must stay hidden. ✓ Caught a hidden sign-out button and a stale response restoring the catalogue separately.
+- W28 · `test_mobile.py::test_mobile_collection_states` — If a new assertion is too early, explain how to obtain a fresh one and offer an explicit Access restart. Verify recovery with an eligible assertion. Render the legacy additive role as Supplement without changing stored data. ✓ Caught removal of the restart action and the legacy display name separately.
 
 ## Risks
 
@@ -12,7 +41,7 @@ When implementing W01, replace invalid API fixtures that rely on absent NPK or e
 
 ## Gaps
 
-W01–W30 are unimplemented acceptance cases. Implement each with its owning v0.1 ticket after case review. Replace each proposed name with a file and test identifier when the test lands. Record a dated mutation result before closing that rule. All mutation results below are pending.
+The T02 cases above cover only the private catalogue. Implement each with its owning v0.1 ticket after case review. Replace each proposed name with a file and test identifier when the test lands. Record a dated mutation result before closing that rule. A dash means pending.
 
 | ID | Stories | Technique | Cases and expected result | Proposed test | Mutation |
 |---|---|---|---|---|---|
@@ -39,11 +68,11 @@ W01–W30 are unimplemented acceptance cases. Implement each with its owning v0.
 | W21 | 24, 39 | Sequence | Start each choice with ten batch events and one correction. Preview 10 affected and 1 modified. In a separate run modify a second event before confirmation. Require a fresh decision showing 10 affected and 2 modified before applying undo. In the original runs, undo all leaves zero effective batch entries. Keep modified leaves only the corrected entry. Cancel leaves all ten effective. Preserve unrelated later actions. | test_modified_batch_undo | — |
 | W22 | 40, 41, 42 | Boundary | Use a controlled clock. Delete a backdated event with a revision and snapshot. Immediately exclude it from history, dates and suggestions. Restore just before day 30. On separate fixtures reject at and after expiry. Run automatic cleanup twice. After each run query the working database directly. Verify expired event details, revisions and snapshots are absent. Compare other batch members and unrelated records with their original values. | test_recovery_window | — |
 | W23 | 25, 38, 40, 41 | Ordering | Interleave feed and supplement events. Verify each action suggests its own latest eligible product by occurrence time. Add an older event later. Preserve the latest eligible selection. Delete and restore the latest event to verify recalculation. | test_latest_by_occurrence | — |
-| W24 | 43 | Access | Verify owner sign-in and authenticated access over HTTP. For each of anonymous, expired and unrelated sessions deny reads, writes, exports and restores server-side. Exercise exports and restores when available. Verify no data returned or changed and no public signup. | test_owner_access | — |
+| W24 | 43 | Access | Verify owner sign-in and authenticated access over HTTP. For each of anonymous, expired and unrelated sessions deny reads, writes, exports and restores server-side. Exercise exports and restores when available. Verify no data returned or changed and no public signup. | [T02 HTTP cases](#t02-owner-review) | ✓ 2026-12-16 catalogue |
 | W25 | 1, 2, 4 | Equivalence | Create two pots with only the same name. Check distinct IDs, empty timelines and unknown water, feed and supplement dates. Record care for one pot and verify the other stays unchanged. | test_name_only_pots | — |
 | W26 | 25, 32 | Boundary | Use two UTC instants on the same UTC date across local midnight. Verify separate local dates and UTC persistence. Correct the occurrence time and inspect the note. Backdate the first known event and verify the timeline starts there. | test_local_timeline | — |
-| W27 | 30 | Configuration matrix | Under the [v0.1 scanning decision](../PRD.md#deferred-label-scanning), in private and demo installations assert that draft requests cannot reach the label reader. Keep an isolated positive test using a fake client. | test_reader_isolation | — |
-| W28 | 30, 43 | State transition | On mobile, show an empty collection only after a successful empty response. Show sign-in for an expired session and a retry action on load failure. Verify the demo marker remains visible with empty and populated demo data and is absent in private mode. | test_mobile_collection_states | — |
+| W27 | 30 | Configuration matrix | Under the [v0.1 scanning decision](../PRD.md#deferred-label-scanning), in private and demo installations assert that draft requests cannot reach the label reader. Keep an isolated positive test using a fake client. | [T02 reader case](#t02-owner-review) | ✓ 2026-12-16 private, demo pending |
+| W28 | 30, 43 | State transition | On mobile, show an empty collection only after a successful empty response. Show sign-in for an expired session and a retry action on load failure. Verify the demo marker remains visible with empty and populated demo data and is absent in private mode. | [T02 mobile case](#t02-owner-review) | ✓ 2026-12-16 private, demo pending |
 | W29 | 9, 11, 12 | Isolation | For one product create two versions with soil directions named Maintenance and Growth at positions 0 and 1 on each. Reverse the order on one version and reload both. Verify independent order and the negative cases in PRD-27 and PRD-30. | test_direction_uniqueness_is_scoped_to_formulation | — |
 | W30 | 19, 20, 21, 24, 25, 32, 39, 40, 41 | State transition | Check all three list dates and the timeline after every step of the sequence below. | test_effective_dates_follow_corrections_undo_delete_and_restore | — |
 

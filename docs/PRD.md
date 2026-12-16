@@ -1,6 +1,6 @@
 # Indoor Plant Care | Product requirements
 
-Status: approved direction, planned functionality. The current implementation covers product labels, growing media, taxa and an optional label draft endpoint. See [terms](../GLOSSARY.md), [architecture](architecture.md) and [v0.1 QA](qa/workspace.md).
+Status: approved direction, planned functionality. The private catalogue covers owner sign-in, product labels, growing media and taxa. The label draft endpoint runs only in isolated tests. See [terms](../GLOSSARY.md), [architecture](architecture.md) and [v0.1 QA](qa/workspace.md).
 
 ## Outcome
 

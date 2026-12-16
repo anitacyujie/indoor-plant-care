@@ -74,6 +74,7 @@ docs/architecture.md#corrections-access-and-retention
 docs/architecture.md#data-and-migration
 docs/architecture.md#decision-records
 docs/architecture.md#interfaces-and-ownership
+docs/architecture.md#private-catalogue-access
 docs/architecture.md#product-and-batch-decisions
 docs/architecture.md#proposed-write-path
 docs/architecture.md#workspace-architecture-proposal
@@ -125,6 +126,7 @@ docs/learn.md#label-draft
 docs/learn.md#label-extraction
 docs/learn.md#learn
 docs/learn.md#nutrient-analysis
+docs/learn.md#owner-session
 docs/learn.md#product
 docs/learn.md#storage
 docs/product.md
@@ -212,9 +214,13 @@ docs/qa/tooling.md#test-plan-pre-commit-checks
 docs/qa/workspace.md
 docs/qa/workspace.md#gaps
 docs/qa/workspace.md#risks
+docs/qa/workspace.md#t02-owner-review
 docs/qa/workspace.md#workspace-v01-qa-plan
 docs/reference.md
+docs/reference.md#access_audience
+docs/reference.md#access_issuer
 docs/reference.md#anthropic_api_key
+docs/reference.md#app_origin
 docs/reference.md#database_url
 docs/reference.md#delete-growing-mediamedium_id
 docs/reference.md#delete-productsproduct_id
@@ -224,9 +230,12 @@ docs/reference.md#get-health
 docs/reference.md#get-products
 docs/reference.md#get-productsproduct_id
 docs/reference.md#label_model
+docs/reference.md#owner_email
 docs/reference.md#post-growing-media
+docs/reference.md#post-logout
 docs/reference.md#post-products
 docs/reference.md#post-productsdraft
+docs/reference.md#post-session
 docs/reference.md#put-growing-mediamedium_id
 docs/reference.md#put-productsproduct_id
 docs/reference.md#reference

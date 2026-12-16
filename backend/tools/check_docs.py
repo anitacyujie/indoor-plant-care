@@ -7,10 +7,10 @@ import posixpath
 import re
 import subprocess
 import sys
-import tempfile
-from contextlib import redirect_stdout
+from contextlib import nullcontext, redirect_stdout
 from copy import deepcopy
 from dataclasses import dataclass
+from functools import partial
 from html.parser import HTMLParser
 from pathlib import Path
 from unittest.mock import patch
@@ -30,6 +30,7 @@ from app.main import app
 from app.core import database
 from app.products.schemas import ProductCreate
 from app.label_reading.reader import get_anthropic_client
+from tools.local_access import ORIGIN, local_owner
 
 REF = "docs/reference.md"
 LEARN = "docs/learn.md"
@@ -295,50 +296,48 @@ def check_tasks(parsed):
     require_example(readme, start, end, "README.md:quick-start")
 
 
-def check_origin(request):
-    require(str(request.url).startswith(BASE + "/"), f"wrong example origin: {request.url}", code="wrong-origin")
+def check_origin(expected, request):
+    require(str(request.url).startswith(expected + "/"), f"wrong example origin: {request.url}", code="wrong-origin")
 
 
 def run_examples(parsed):
     check_tasks(parsed)
-    with tempfile.TemporaryDirectory() as tmp:
-        engine = database.create_db_engine("sqlite:///" + Path(tmp, "test.db").as_posix())
-        database.Base.metadata.create_all(engine)
 
-        def session():
-            with database.Session(engine) as db:
-                yield db
+    def offline():
+        raise ValueError("live reader disabled")
 
-        def offline():
-            raise ValueError("live reader disabled")
-
-        app.dependency_overrides.update({database.get_session: session, get_anthropic_client: offline})
-        try:
-            with TestClient(app, base_url=BASE) as client, redirect_stdout(io.StringIO()):
-                client.event_hooks["request"].append(check_origin)
-                with patch("httpx.get", client.get), patch("httpx.post", client.post), \
-                        patch("socket.socket.connect", side_effect=ValueError("network disabled")):
-                    for path, page in parsed.items():
-                        for block in page.blocks:
-                            kind, code = block.kind, block.code
-                            location = f"{path}:{block.line}"
-                            try:
-                                if kind == "python":
-                                    exec(compile(code, location, "exec"), {})
-                                elif kind == "json" and path == "docs/product.md":
-                                    ProductCreate.model_validate_json(code)
-                                elif kind == "contract" and path == REF:
-                                    continue  # Checked per entry above.
-                                else:
-                                    require(kind in {"shell", "bash", "powershell", "text"},
-                                            "unknown example type")
-                            except DocError:
-                                raise
-                            except Exception as exc:
-                                raise DocError("example", f"{location} example: {exc}") from exc
-        finally:
-            app.dependency_overrides.clear()
-            engine.dispose()
+    # Windows needs a socket pair to start each client's event loop.
+    # Start both before denying network connections to the examples.
+    with (
+        patch.dict(app.dependency_overrides, {get_anthropic_client: offline}),
+        TestClient(app, base_url=BASE) as client,
+        local_owner() as demo,
+        redirect_stdout(io.StringIO()),
+        patch("httpx.get", client.get),
+        patch("httpx.post", client.post),
+        patch("tools.local_access.local_owner", return_value=nullcontext(demo)),
+        patch("socket.socket.connect", side_effect=ValueError("network disabled")),
+    ):
+        client.event_hooks["request"].append(partial(check_origin, BASE))
+        demo.event_hooks["request"].append(partial(check_origin, ORIGIN))
+        for path, page in parsed.items():
+            for block in page.blocks:
+                kind, code = block.kind, block.code
+                location = f"{path}:{block.line}"
+                try:
+                    if kind == "python":
+                        exec(compile(code, location, "exec"), {})
+                    elif kind == "json" and path == "docs/product.md":
+                        ProductCreate.model_validate_json(code)
+                    elif kind == "contract" and path == REF:
+                        continue  # Checked per entry above.
+                    else:
+                        require(kind in {"shell", "bash", "powershell", "text"},
+                                "unknown example type")
+                except DocError:
+                    raise
+                except Exception as exc:
+                    raise DocError("example", f"{location} example: {exc}") from exc
 
 
 def check(pages, previous):
@@ -391,6 +390,8 @@ def mutations(pages, urls):
     cases = [
         TextMutation(label="port", path="README.md", old="8000/health",
                      new="8888/health", reason="wrong-origin"),
+        TextMutation(label="guide origin", path=GUIDES, old='client.post("/products"',
+                     new='client.post("https://elsewhere.example.test/products"', reason="wrong-origin"),
         TextMutation(label="heading", path=GUIDES, old="# Guides",
                      new="# Guides\n\n### Call `GET /health`", reason="operation-link"),
         TextMutation(label="HTML", path=LEARN, old="# Learn",

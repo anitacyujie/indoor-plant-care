@@ -4,18 +4,9 @@
 
 Start with the [Product concept](learn.md#product).
 
-This document covers the whole Product feature: the API shape, the validation rules, the tables, the endpoints, and the AI draft from a label photo.
+The private catalogue requires an [owner session](learn.md#owner-session) for every operation. Enter label details manually.
 
 ```text
-                    ┌──────────────────────────────┐
-  label photo ────► │ POST /products/draft          │  AI 1: Claude reads the label,
-                    │ (nothing saved)               │  the server checks the result
-                    └──────────────┬───────────────┘
-                                   │ draft + problems
-                                   ▼
-                          user checks and fixes
-                                   │
-                                   ▼
   form / JSON  ───► POST /products ───► ProductCreate ───► products
                     PUT  /products/{product_id}  (validation)       product_label_directions
                     GET  /products[/{product_id}] ◄── ProductRead ◄──┘
@@ -133,14 +124,14 @@ See the [Product operations](reference.md#post-products).
 
 ## 5. AI draft from a label photo
 
-Review the [Label draft](learn.md#label-draft) before [saving a Product](reference.md#post-products).
+The private application [disables photo scanning](reference.md#post-productsdraft). The following flow runs in isolated regression tests with a fake provider.
 
 ```text
 photo ─► size and format check ─► read_label (Claude) ─► LabelExtraction ─► draft_from_extraction ─► LabelDraftResponse
           413 / 415, no model call    422 / 502 / 503                          ProductCreate validates
 ```
 
-See [photo requirements and errors](reference.md#post-productsdraft).
+The isolated route accepts one to four JPEG, PNG, GIF or WebP files up to 7 MiB each. See [photo cases and error responses](qa/label_reading.md).
 
 **`LabelExtraction`** is what the model returns (structured output). It is looser than `ProductCreate` on purpose: a field the label does not show, or that cannot be read, is `null` rather than guessed. Each direction keeps its `source_text` (the instruction as printed), and the model lists `uncertain_fields` it read but is not sure of.
 

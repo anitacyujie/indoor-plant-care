@@ -5,7 +5,7 @@ See the [v0.1 requirements](PRD.md) for scope and deferred label scanning. Later
 
 | Version | Observable outcome |
 |---|---|
-| 0.1 | Register products, add pots by name, search and select rows, record water, feed or supplements, inspect history and undo a batch |
+| 0.1 | Sign in to a private catalogue, register products, add pots by name, search and select rows, record water, feed or supplements, inspect history and undo a batch |
 | 0.2 | Estimate watering intervals, track moss poles independently and defer flush reminders |
 | 0.3 | Manage supplies, version mixes and compare private photos and observations over time |
 | 0.4 | Repot, merge and split pots without losing provenance |

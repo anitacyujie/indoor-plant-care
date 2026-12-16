@@ -12,6 +12,14 @@ Keep FastAPI, SQLAlchemy, Alembic and SQLite for the first release. Reassess sto
 
 Routes validate input and obtain identity on the server. The application resolves the workspace before any lookup. Existing ID-only queries and global uniqueness rules need review before deployment. Never accept a browser-supplied owner as proof of access.
 
+## Private catalogue access
+
+The [owner session](learn.md#owner-session) protects the existing catalogue in one private database. Product and growing medium IDs survive sign-out. The server verifies a signed application assertion on each request, including the configured issuer, audience, expiry and exact email address. A valid assertion alone cannot read or change the catalogue. Writes also require the configured origin.
+
+The `owner_sessions` table stores a digest of each random session token, the authenticated subject, a fixed expiry and the revocation time. The raw token stays in a secure cookie. Recording revocation locally lets the server reject replay while Access logout propagates. Run the [database migration](../README.md#quick-start) before sign-in.
+
+Local examples use a synthetic key and an empty database. Live setup requires a Google-only Access policy for the owner's account covering every path, an HTTPS origin accessible only through Access, and [private configuration](reference.md#app_origin). Live sign-in and deployment remain unverified.
+
 ## Proposed write path
 
 1. Send a request ID, action, occurrence time, distinct pot IDs and expected versions, plus product and actual amount when applicable.

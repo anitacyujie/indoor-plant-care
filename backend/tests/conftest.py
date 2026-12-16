@@ -2,7 +2,10 @@
 
 import copy
 
+import jwt
 import pytest
+
+from tools.local_access import HEADER, LocalAccess, ORIGIN, SETTINGS
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
@@ -80,7 +83,7 @@ def session():
 
 
 @pytest.fixture
-def client():
+def isolated_client():
     """A test client whose requests use a fresh in-memory database.
 
     An in-memory SQLite database exists only on the connection that made it,
@@ -102,3 +105,26 @@ def client():
     yield TestClient(app)
     app.dependency_overrides.clear()
     engine.dispose()
+
+
+@pytest.fixture(scope="session")
+def provider():
+    return LocalAccess()
+
+
+@pytest.fixture
+def private_client(isolated_client, provider, monkeypatch):
+    client = isolated_client
+    for name, value in SETTINGS.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(jwt.PyJWKClient, "fetch_data", lambda self: provider.jwks())
+    client.base_url = ORIGIN
+    client.headers["Origin"] = ORIGIN
+    return client
+
+
+@pytest.fixture
+def client(private_client, provider):
+    private_client.headers[HEADER] = provider.assertion()
+    assert private_client.post("/session").status_code == 204
+    return private_client
