@@ -102,24 +102,21 @@ class LabelDirection(StrictModel):
 ProductType = Literal["liquid_fertilizer", "soluble_powder", "additive"]
 
 
-class ProductCreate(StrictModel):
+class ProductFields(StrictModel):
     """A care product as entered from its label."""
 
     brand: NonEmptyStr
     name: NonEmptyStr
     type: ProductType
     npk: Npk | None = None
-    label_directions: list[LabelDirection] = Field(min_length=1)
+    label_directions: list[LabelDirection]
     notes: str = ""
 
     @model_validator(mode="after")
-    def check_fertilizer_has_npk(self) -> Self:
-        if self.type != "additive" and self.npk is None:
-            raise ValueError("fertilizers must state their NPK")
-        return self
+    def check_product_rules(self) -> Self:
+        return self.check_direction_uses()
 
-    @model_validator(mode="after")
-    def check_several_directions_are_named(self) -> Self:
+    def check_direction_uses(self) -> Self:
         """With several directions for one application, each needs a distinct use.
 
         Directions for different applications are told apart by the
@@ -131,14 +128,28 @@ class ProductCreate(StrictModel):
         for application, uses in uses_by_application.items():
             if len(uses) < 2:
                 continue
-            if None in uses:
-                raise ValueError(
-                    f"each {application} direction needs a use when there are several"
-                )
-            # casefold: "Maintenance" and "maintenance" are the same use.
-            if len({use.casefold() for use in uses}) != len(uses):
+            names = set()
+            for use in uses:
+                if use is None:
+                    raise ValueError(
+                        f"each {application} direction needs a use when there are several"
+                    )
+                names.add(use.casefold())
+            if len(names) != len(uses):
                 raise ValueError(f"{application} direction uses must be unique")
         return self
+
+
+class ProductCreate(ProductFields):
+    """Requirements for manual registration."""
+
+    label_directions: list[LabelDirection] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def check_product_rules(self) -> Self:
+        if self.type != "additive" and self.npk is None:
+            raise ValueError("fertilizers must state their NPK")
+        return self.check_direction_uses()
 
 
 class ProductRead(ProductCreate):

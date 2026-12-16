@@ -152,7 +152,7 @@ See [photo requirements and errors](reference.md#post-productsdraft).
 
 `use` is left null when a direction is the only one for its application. `details` is the rest of the instruction word for word, without the dose, the frequency, or what it is for.
 
-**The draft.** `draft_from_extraction` leaves empty fields out and lets `ProductCreate` validate. If everything passes, `product` is the ready draft; otherwise `product` is `null` and `problems` lists each missing or invalid field with its location (e.g. `npk.basis`, `label_directions.0.amount_unit`). No default is filled in and no value is rounded, so nothing is invented on the model's behalf.
+**The draft.** `draft_from_extraction` checks for missing fertilizer NPK and empty directions independently. If either is missing, it also validates supplied fields through `ProductFields`. Otherwise it validates the draft through `ProductCreate`. If everything passes, `product` is the ready draft; otherwise `product` is `null` and `problems` lists each missing or invalid field with its location (e.g. `npk.basis`, `label_directions.0.amount_unit`). No default is filled in and no value is rounded, so nothing is invented on the model's behalf.
 
 **The call record.** Each response includes the model requested and the model that served it (a server-side fallback can re-run a declined request on another model), the prompt version, input and output tokens, latency, and cost at list price. Every call also logs one line with these, without the image.
 

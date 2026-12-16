@@ -195,6 +195,21 @@ def test_label_without_directions_is_a_problem(extraction):
     assert locations(extraction) == ["label_directions"]
 
 
+def test_missing_npk_and_directions_are_both_reported(extraction):
+    extraction.update(npk=None, npk_basis=None, label_directions=[])
+    result = draft(extraction)
+    assert result.product is None
+    assert sorted(problem.location for problem in result.problems) == ["label_directions", "product"]
+
+
+def test_missing_npk_and_unnamed_directions_are_both_reported(extraction):
+    extraction.update(npk=None, npk_basis=None, label_directions=[DIRECTION, DIRECTION])
+    issues = problems(extraction)
+    assert len(issues) == 2
+    assert any(location == "product" and "NPK" in message for location, message in issues)
+    assert any(location == "product" and "use" in message for location, message in issues)
+
+
 def test_several_unnamed_directions_are_a_product_level_problem(extraction):
     extraction["label_directions"] = [DIRECTION, DIRECTION]
     [(location, message)] = problems(extraction)
