@@ -1,8 +1,7 @@
 """Turn what the model read from a label (LabelExtraction) into a product draft.
 
-The model only transcribes; this module decides what is missing. Fields the
-model left empty are left out, so ProductCreate reports them as problems
-for the user to fix, instead of anything being filled in by guesswork.
+Check label completeness independently of manual registration requirements.
+Share validation of supplied values with the product catalogue.
 """
 
 from decimal import Decimal
@@ -15,20 +14,28 @@ from app.label_reading.schemas import (
     LabelDraft,
     LabelExtraction,
 )
-from app.products.schemas import ProductCreate
+from app.products.schemas import ProductCreate, ProductFields
 
 
 def draft_from_extraction(extraction: LabelExtraction) -> LabelDraft:
     data = extraction_to_product_data(extraction)
+    problems = []
+    if extraction.type in ("liquid_fertilizer", "soluble_powder") and extraction.npk is None:
+        problems.append(DraftProblem(location="product", message="Fertilizers must state their NPK."))
+    if not extraction.label_directions:
+        problems.append(DraftProblem(location="label_directions", message="Add at least one direction."))
+
     try:
-        product = ProductCreate.model_validate(data)
+        if problems:
+            # Collect invalid supplied fields without repeating missing-label warnings.
+            ProductFields.model_validate(data)
+        else:
+            product = ProductCreate.model_validate(data)
+            return LabelDraft(extraction=extraction, product=product, problems=[])
     except ValidationError as error:
-        return LabelDraft(
-            extraction=extraction,
-            product=None,
-            problems=[problem_from(detail) for detail in error.errors()],
-        )
-    return LabelDraft(extraction=extraction, product=product, problems=[])
+        problems.extend(problem_from(detail) for detail in error.errors())
+
+    return LabelDraft(extraction=extraction, product=None, problems=problems)
 
 
 def problem_from(detail) -> DraftProblem:
