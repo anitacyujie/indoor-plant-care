@@ -12,7 +12,7 @@ When implementing W01, replace invalid API fixtures that rely on absent NPK or e
 
 ## Gaps
 
-W01–W28 are unimplemented acceptance cases. Implement each with its owning v0.1 ticket after case review. Replace each proposed name with a file and test identifier when the test lands. Record a dated mutation result before closing that rule. All mutation results below are pending.
+W01–W30 are unimplemented acceptance cases. Implement each with its owning v0.1 ticket after case review. Replace each proposed name with a file and test identifier when the test lands. Record a dated mutation result before closing that rule. All mutation results below are pending.
 
 | ID | Stories | Technique | Cases and expected result | Proposed test | Mutation |
 |---|---|---|---|---|---|
@@ -44,5 +44,24 @@ W01–W28 are unimplemented acceptance cases. Implement each with its owning v0.
 | W26 | 25, 32 | Boundary | Use two UTC instants on the same UTC date across local midnight. Verify separate local dates and UTC persistence. Correct the occurrence time and inspect the note. Backdate the first known event and verify the timeline starts there. | test_local_timeline | — |
 | W27 | 30 | Configuration matrix | Under the [v0.1 scanning decision](../PRD.md#deferred-label-scanning), in private and demo installations assert that draft requests cannot reach the label reader. Keep an isolated positive test using a fake client. | test_reader_isolation | — |
 | W28 | 30, 43 | State transition | On mobile, show an empty collection only after a successful empty response. Show sign-in for an expired session and a retry action on load failure. Verify the demo marker remains visible with empty and populated demo data and is absent in private mode. | test_mobile_collection_states | — |
+| W29 | 9, 11, 12 | Isolation | For one product create two versions with soil directions named Maintenance and Growth at positions 0 and 1 on each. Reverse the order on one version and reload both. Verify independent order and the negative cases in PRD-27 and PRD-30. | test_direction_uniqueness_is_scoped_to_formulation | — |
+| W30 | 19, 20, 21, 24, 25, 32, 39, 40, 41 | State transition | Check all three list dates and the timeline after every step of the sequence below. | test_effective_dates_follow_corrections_undo_delete_and_restore | — |
 
 W01, W02 and W11 exercise [Product rules](products.md#product-fields). Use the [label reading plan](label_reading.md) for draft warnings even when manual entry accepts omissions.
+
+W30 uses local days in one month. Assert the tuple (last watered, last feed, last supplement) by occurrence time on the list and after reload. Keep an unrelated pot unchanged.
+
+| Action | Expected tuple |
+|---|---|
+| Start with no effective history | (unknown, unknown, unknown) |
+| Feed with water on day 2 | (2, 2, unknown) |
+| Apply silica with water on day 5 | (5, 2, 5) |
+| Batch feed with water on day 8 | (8, 8, 5) |
+| Correct that pot's batch entry to day 3 | (5, 3, 5) |
+| Undo all entries in that batch | (5, 2, 5) |
+| Delete the silica event | (2, 2, unknown) |
+| Delete the original feed | (unknown, unknown, unknown) |
+| Restore silica within the recovery window | (5, unknown, 5) |
+| Restore the original feed last | (5, 2, 5) |
+
+Repeat W08 and W21 with the W30 date assertions. For each pot use only surviving events. Check the edited member separately when keeping modified entries.

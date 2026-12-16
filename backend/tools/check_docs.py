@@ -43,9 +43,15 @@ def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT).decode("utf-8")
 
 
-def require(condition, message):
+class DocError(ValueError):
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
+def require(condition, message, *, code="invalid-document"):
     if not condition:
-        raise ValueError(message)
+        raise DocError(code, message)
 
 
 def schema_type_name(schema):
@@ -234,7 +240,7 @@ def check_pages(pages):
             if url and url not in urls:
                 require("#" not in url and not url.endswith(".md") and
                         (ROOT / url).resolve().is_relative_to(ROOT) and (ROOT / url).is_file(),
-                        f"{path}:{line} broken link {target}")
+                        f"{path}:{line} broken link {target}", code="broken-link")
     return parsed, urls
 
 
@@ -245,14 +251,17 @@ def check_entries(parsed):
     require(all(h.tag in {"h1", "h2"} for h in reference.headings.values()), "coverage: unexpected heading")
     names = [h.title for h, _ in entries]
     require(len(reference.blocks) == len(entries), "coverage: expected one contract per entry")
-    diff = set(names) ^ contracts_by_name.keys()
-    require(not diff and len(names) == len(set(names)), f"coverage: {diff} or duplicate heading")
+    missing = contracts_by_name.keys() - set(names)
+    extra = set(names) - contracts_by_name.keys()
+    require(not missing, f"Missing entries: {sorted(missing)}", code="entry-missing")
+    require(not extra, f"Unknown entries: {sorted(extra)}", code="entry-extra")
+    require(len(names) == len(set(names)), "Duplicate entry heading", code="entry-duplicate")
     for heading, end in entries:
         name, start = heading.title, heading.line
         signatures = reference.examples(start, end, "contract")
-        require(signatures == [contracts_by_name[name]], f"{REF}:{start} expected {contracts_by_name[name]}")
+        require(signatures == [contracts_by_name[name]], f"{REF}:{start} expected {contracts_by_name[name]}", code="signature")
         require(any(start < line < end and (resolve(REF, link) or "").startswith(LEARN + "#")
-                    for line, link in reference.links), f"{REF}:{start} needs Learn link")
+                    for line, link in reference.links), f"{REF}:{start} needs Learn link", code="learn-link")
     terms = {h.title: LEARN + "#" + anchor for anchor, h in parsed[LEARN].headings.items()
              if h.tag != "h1"}
     for path in (LEARN, GUIDES, "README.md"):
@@ -263,15 +272,15 @@ def check_entries(parsed):
             dest = resolve(path, span.target) if span.target else None
             for name in names:
                 if re.search(r"(?<!\w)" + re.escape(name) + r"(?![\w/])", text):
-                    require(dest == REF + "#" + slug(name), f"{path}:{line} link {name}")
+                    require(dest == REF + "#" + slug(name), f"{path}:{line} link {name}", code="operation-link")
             if path != LEARN and text not in names:
                 for term, home in terms.items():
                     if re.search(r"\b" + re.escape(term) + r"s?\b", text, re.I):
-                        require(dest == home, f"{path}:{line} link concept {term}")
+                        require(dest == home, f"{path}:{line} link concept {term}", code="concept-link")
 
 
 def require_example(page, start, end, location):
-    require(any(page.examples(start, end, "python")), f"{location} missing runnable example")
+    require(any(page.examples(start, end, "python")), f"{location} missing runnable example", code="missing-example")
 
 
 def check_tasks(parsed):
@@ -287,7 +296,7 @@ def check_tasks(parsed):
 
 
 def check_origin(request):
-    require(str(request.url).startswith(BASE + "/"), f"wrong example origin: {request.url}")
+    require(str(request.url).startswith(BASE + "/"), f"wrong example origin: {request.url}", code="wrong-origin")
 
 
 def run_examples(parsed):
@@ -323,8 +332,10 @@ def run_examples(parsed):
                                 else:
                                     require(kind in {"shell", "bash", "powershell", "text"},
                                             "unknown example type")
+                            except DocError:
+                                raise
                             except Exception as exc:
-                                raise ValueError(f"{location} example: {exc}") from exc
+                                raise DocError("example", f"{location} example: {exc}") from exc
         finally:
             app.dependency_overrides.clear()
             engine.dispose()
@@ -334,7 +345,7 @@ def check(pages, previous):
     for page in ("README.md", REF, LEARN, GUIDES):
         require(page in pages, f"missing documentation section: {page}")
     parsed, urls = check_pages(pages)
-    require(previous <= urls, f"removed URLs: {sorted(previous - urls)}")
+    require(previous <= urls, f"removed URLs: {sorted(previous - urls)}", code="removed-url")
     check_entries(parsed)
     run_examples(parsed)
     return urls
@@ -343,8 +354,8 @@ def check(pages, previous):
 def expect_failure(label, pages, previous, reason):
     try:
         check(pages, previous)
-    except ValueError as exc:
-        require(reason in str(exc), f"{label}: unexpected failure {exc}")
+    except DocError as exc:
+        require(reason == exc.code, f"{label}: expected {reason}, got {exc.code}: {exc}")
     else:
         raise ValueError(f"surviving mutation: {label}")
 
@@ -365,35 +376,41 @@ def mutations(pages, urls):
         expect_failure(label, changed, previous or set(), reason)
         detected.append(label)
 
+    # Use a complete unlinked entry so neither link nor block-count checks mask coverage.
+    reference = pages[REF]
+    title = "DELETE /products/{product_id}"
+    lines = reference.splitlines(keepends=True)
+    sections = parse(REF, reference).sections("h2")
+    heading, end = next((h, end) for h, end in sections if h.title == title)
+    entry = "".join(lines[heading.line - 1:end - 1])
+    extended = reference.rstrip() + "\n\n"
+    verify("missing", {**pages, REF: reference.replace(entry, "", 1)}, "entry-missing")
+    verify("extra", {**pages, REF: extended + entry.replace(title, "DELETE /retired")}, "entry-extra")
+    verify("duplicate", {**pages, REF: extended + entry}, "entry-duplicate")
+
     cases = [
         TextMutation(label="port", path="README.md", old="8000/health",
-                     new="8888/health", reason="wrong example origin"),
+                     new="8888/health", reason="wrong-origin"),
         TextMutation(label="heading", path=GUIDES, old="# Guides",
-                     new="# Guides\n\n### Call `GET /health`", reason="link GET"),
+                     new="# Guides\n\n### Call `GET /health`", reason="operation-link"),
         TextMutation(label="HTML", path=LEARN, old="# Learn",
-                     new="# Learn\n\n<a href='missing.md'>link</a>", reason="broken link"),
+                     new="# Learn\n\n<a href='missing.md'>link</a>", reason="broken-link"),
         TextMutation(label="bad payload", path="docs/product.md", old='"npk":',
-                     new='"unknown":', reason="example:"),
+                     new='"unknown":', reason="example"),
         TextMutation(label="bad example", path="README.md", old='== {"status": "ok"}',
-                     new="== {}", reason="example:"),
+                     new="== {}", reason="example"),
         TextMutation(label="signature", path=REF, old="200 object",
-                     new="201 object", reason="expected"),
-        TextMutation(label="missing", path=REF, old="## DELETE /products/{product_id}",
-                     new="Deleted", reason="coverage"),
-        TextMutation(label="extra", path=REF, old="# Reference",
-                     new="# Reference\n\n## Stale", reason="coverage"),
-        TextMutation(label="duplicate", path=REF, old="# Reference",
-                     new="# Reference\n\n## GET /health", reason="coverage"),
+                     new="201 object", reason="signature"),
         TextMutation(label="operation", path=LEARN, old="[`GET /health`](reference.md#get-health)",
-                     new="`GET /health`", reason="link GET"),
+                     new="`GET /health`", reason="operation-link"),
         TextMutation(label="concept", path=GUIDES, old="[Product](learn.md#product)",
-                     new="Product", reason="link concept"),
+                     new="Product", reason="concept-link"),
         TextMutation(label="return link", path=REF, old="(learn.md#health-check)",
-                     new="(learn.md)", reason="needs Learn"),
+                     new="(learn.md)", reason="learn-link"),
         TextMutation(label="page", path=GUIDES, old="(learn.md#product)",
-                     new="(gone.md)", reason="broken link"),
+                     new="(gone.md)", reason="broken-link"),
         TextMutation(label="fragment", path=GUIDES, old="(learn.md#product)",
-                     new="(learn.md#gone)", reason="broken link"),
+                     new="(learn.md#gone)", reason="broken-link"),
     ]
     for case in cases:
         require(case.old in pages[case.path], f"missing mutation target: {case.label}")
@@ -402,24 +419,24 @@ def mutations(pages, urls):
     alias = '<a name="testing"></a>'
     require(alias in pages["README.md"], "missing alias fixture")
     no_alias = pages["README.md"].replace(alias, "", 1)
-    verify("alias", {**pages, "README.md": no_alias}, "removed URLs", urls)
+    verify("alias", {**pages, "README.md": no_alias}, "removed-url", urls)
     # A historical-only page isolates URL retention from current navigation links.
     history = urls | {"docs/retired-fixture.md"}
-    verify("page deletion", pages, "removed URLs", history)
+    verify("page deletion", pages, "removed-url", history)
     without_last = pages[GUIDES].rsplit("```python", 1)[0]
-    verify("missing guide example", {**pages, GUIDES: without_last}, "missing runnable example")
+    verify("missing guide example", {**pages, GUIDES: without_last}, "missing-example")
     for field in ("type", "required", "optional body"):
         spec = deepcopy(app.openapi())
         if field == "optional body":
             spec["paths"]["/products"]["post"]["requestBody"]["required"] = False
-            reason = "expected POST /products "
+            reason = "signature"
         else:
             param = spec["paths"]["/products/{product_id}"]["get"]["parameters"][0]
             if field == "type":
                 param["schema"]["type"] = "string"
             else:
                 param["required"] = False
-            reason = "expected GET /products/{product_id}"
+            reason = "signature"
         with patch.object(app, "openapi", return_value=spec):
             verify(field, pages, reason)
     print(f"{len(detected)} negative checks passed")
