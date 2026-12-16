@@ -1,0 +1,31 @@
+"""Pot schemas: create many pots by name, read one pot with its care dates."""
+
+from datetime import datetime
+from typing import Annotated
+from uuid import UUID
+
+from pydantic import Field, StringConstraints
+
+from app.core.schemas import StrictModel
+
+MAX_NAME_LENGTH = 30
+MAX_POTS_PER_REQUEST = 200
+
+# Short enough for one line on a phone. Python and SQLite both count characters
+# (code points), so 30 Chinese characters fit like 30 letters.
+PotName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_NAME_LENGTH)]
+
+
+class PotsCreate(StrictModel):
+    """Names of the pots to create in one request."""
+
+    request_id: UUID
+    names: Annotated[list[PotName], Field(min_length=1, max_length=MAX_POTS_PER_REQUEST)]
+
+
+class PotRead(StrictModel):
+    id: int
+    name: str
+    last_watered_at: datetime | None = None
+    last_fed_at: datetime | None = None
+    last_supplemented_at: datetime | None = None

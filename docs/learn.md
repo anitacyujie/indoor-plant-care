@@ -48,6 +48,10 @@ A transcription may need corrections. A Label draft turns the [Label extraction]
 
 A missing field can prevent confirmation. A Draft problem identifies the field to correct. For example, supply a missing brand before [registering the Product](guides.md#register-a-product).
 
+## Pot
+
+Two pots of pothos can need water on different days. A Pot is one unit you water independently, identified by its ID rather than its name, so two pots can share a name. Several plants can share one pot. For example, [`POST /pots`](reference.md#post-pots) with a pasted list creates one pot per name, and a retried request does not create them twice.
+
 ## Growing medium
 
 Cup sizes change between batches. A Growing medium describes a growing method and ingredients in relative parts. Two parts bark to one part perlite works with either cups or scoops. [Save a recipe](guides.md#save-a-growing-medium) to look up the proportions later.

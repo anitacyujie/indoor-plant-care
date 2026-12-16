@@ -6,6 +6,7 @@ from fastapi.responses import FileResponse
 
 from app.access import require_session, router as access_router
 from app.growing_media.router import router as growing_media_router
+from app.pots.router import router as pots_router
 from app.products.router import router as products_router
 from app.taxa.loader import get_taxa
 
@@ -20,6 +21,7 @@ app = FastAPI(title="Plant Care API", lifespan=lifespan)
 app.include_router(access_router)
 app.include_router(products_router, dependencies=[Depends(require_session)])
 app.include_router(growing_media_router, dependencies=[Depends(require_session)])
+app.include_router(pots_router, dependencies=[Depends(require_session)])
 
 
 @app.get("/", include_in_schema=False)
