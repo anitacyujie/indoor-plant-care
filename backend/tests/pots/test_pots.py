@@ -3,6 +3,7 @@
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -48,12 +49,24 @@ def test_pot_name_bounds_rejected(client, name):
     assert client.get("/pots").json() == []
 
 
-@pytest.mark.parametrize("name", ["F" * 31, " Fern", "Fern ", ""], ids=["31-chars", "leading-space", "trailing-space", "empty"])
+@pytest.mark.parametrize(
+    "name",
+    ["F" * 31, " Fern", "Fern ", "", "\tFern", "Fern\n", "\xa0Fern", "Fern\u3000"],
+    ids=["31-chars", "leading-space", "trailing-space", "empty", "leading-tab", "trailing-newline",
+         "leading-no-break-space", "trailing-ideographic-space"],
+)
 def test_pot_name_bounds_in_database(session, name):
     session.add(PotCreation(request_id="r", fingerprint="f"))
     session.add(Pot(name=name, request_id="r"))
     with pytest.raises(IntegrityError, match="pot_name_trimmed_1_to_30"):
         session.commit()
+
+
+def test_pot_name_inner_space_in_database(session):
+    session.add(PotCreation(request_id="r", fingerprint="f"))
+    session.add(Pot(name="Fe rn", request_id="r"))
+    session.commit()
+    assert session.scalars(select(Pot.name)).all() == ["Fe rn"]
 
 
 @pytest.mark.parametrize("count", [1, 200])

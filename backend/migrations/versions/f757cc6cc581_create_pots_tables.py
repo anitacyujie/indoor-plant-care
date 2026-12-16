@@ -32,7 +32,7 @@ def upgrade() -> None:
     sa.Column('name', sa.String(), nullable=False),
     sa.Column('request_id', sa.String(), nullable=False),
     sa.Column('created_at', sa.DateTime(), nullable=False),
-    sa.CheckConstraint('length(name) BETWEEN 1 AND 30 AND name = trim(name)', name='pot_name_trimmed_1_to_30'),
+    sa.CheckConstraint('length(name) BETWEEN 1 AND 30 AND name = trim(name, char(9, 10, 11, 12, 13, 32, 133, 160, 5760, 8192, 8193, 8194, 8195, 8196, 8197, 8198, 8199, 8200, 8201, 8202, 8232, 8233, 8239, 8287, 12288))', name='pot_name_trimmed_1_to_30'),
     sa.ForeignKeyConstraint(['request_id'], ['pot_creations.request_id'], ),
     sa.PrimaryKeyConstraint('id')
     )

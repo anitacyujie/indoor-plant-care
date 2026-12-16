@@ -7,7 +7,10 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.columns import UtcDateTime, utc_now
 from app.core.database import Base
-from app.pots.schemas import MAX_NAME_LENGTH
+from app.pots.schemas import MAX_NAME_LENGTH, WHITESPACE_CODE_POINTS
+
+# SQLite text holding every character the API trims, written by code point.
+WHITESPACE = f"char({', '.join(str(point) for point in WHITESPACE_CODE_POINTS)})"
 
 
 class PotCreation(Base):
@@ -32,9 +35,9 @@ class Pot(Base):
 
     __tablename__ = "pots"
     __table_args__ = (
-        # trim() only removes spaces; Pydantic strips all whitespace first.
+        # trim(name) alone removes only spaces; trim with WHITESPACE matches the API.
         CheckConstraint(
-            f"length(name) BETWEEN 1 AND {MAX_NAME_LENGTH} AND name = trim(name)",
+            f"length(name) BETWEEN 1 AND {MAX_NAME_LENGTH} AND name = trim(name, {WHITESPACE})",
             # The name is in the migration; rename it there too if MAX_NAME_LENGTH changes.
             name="pot_name_trimmed_1_to_30",
         ),

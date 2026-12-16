@@ -10,6 +10,12 @@ from app.core.schemas import StrictModel
 
 MAX_NAME_LENGTH = 30
 MAX_POTS_PER_REQUEST = 200
+# The code points strip_whitespace removes (Unicode White_Space). The database
+# CHECK and the mobile page's SPACE pattern trim the same set; keep all three equal.
+WHITESPACE_CODE_POINTS = (
+    0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x20, 0x85, 0xA0, 0x1680, *range(0x2000, 0x200B),
+    0x2028, 0x2029, 0x202F, 0x205F, 0x3000,
+)
 
 # Short enough for one line on a phone. Python and SQLite both count characters
 # (code points), so 30 Chinese characters fit like 30 letters.

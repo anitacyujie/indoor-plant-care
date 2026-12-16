@@ -181,7 +181,8 @@ logout.onclick = async () => {
 // up to 200. The server checks the same rules; the page checks first so it
 // can point at line numbers in the text as pasted.
 const MAX_NAME = 30, MAX_PASTE = 200;
-// The whitespace the server trims (Unicode White_Space). JavaScript's trim()
+// The whitespace the server trims (Unicode White_Space, WHITESPACE_CODE_POINTS
+// in app/pots/schemas.py). JavaScript's trim()
 // differs: it keeps U+0085 and removes U+FEFF.
 const SPACE = "[\\t\\n\\v\\f\\r \\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]";
 const EDGES = new RegExp(`^${SPACE}+|${SPACE}+$`, "g");
