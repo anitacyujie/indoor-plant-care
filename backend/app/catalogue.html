@@ -123,10 +123,13 @@ function group(title, rows, describe) {
   }
   lists.append(section);
 }
-async function request(path, method = "GET") {
-  const result = await fetch(path, {method, cache: "no-store", redirect: "error"});
-  if (!result.ok) throw result.status;
-  if (method === "GET") return result.json();
+// Fails with {status, detail}; a network failure has no status.
+async function request(path, method = "GET", body) {
+  const options = {method, cache: "no-store", redirect: "error"};
+  if (body !== undefined) Object.assign(options, {headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const result = await fetch(path, options);
+  if (!result.ok) throw {status: result.status, detail: await result.json().catch(() => null)};
+  if (method === "GET" || body !== undefined) return result.json();
 }
 let generation = 0;
 async function load(signIn = false) {
@@ -146,15 +149,12 @@ async function load(signIn = false) {
     state.hidden = true;
     pots = potList;
     renderPots();
-    if (!products.length && !media.length) {
-      const empty = document.createElement("p");
-      empty.textContent = "Your catalogue is empty";
-      return lists.append(empty);
-    }
+    if (!products.length && !media.length) return lists.append(el("p", "Your catalogue is empty"));
     group("Products", products, p => p.brand + " · " + (p.type === "additive" ? "Supplement" : p.type.replaceAll("_", " ")));
     group("Growing media", media, m => m.method + " · " + m.components.length + " ingredients");
-  } catch (status) {
+  } catch (error) {
     if (current !== generation) return;
+    const status = error.status;
     if (signIn && status === 401) {
       logout.hidden = true;
       return show("A fresh sign-in is needed",
@@ -181,13 +181,22 @@ logout.onclick = async () => {
 // up to 200. The server checks the same rules; the page checks first so it
 // can point at line numbers in the text as pasted.
 const MAX_NAME = 30, MAX_PASTE = 200;
+// The whitespace the server trims (Unicode White_Space). JavaScript's trim()
+// differs: it keeps U+0085 and removes U+FEFF.
+const SPACE = "[\\t\\n\\v\\f\\r \\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]";
+const EDGES = new RegExp(`^${SPACE}+|${SPACE}+$`, "g");
+const LINE_BREAK = /\r\n|[\n\r\u2028\u2029]/;
 const sheet = byId("sheet"), detail = byId("detail"), nameInput = byId("pot-name");
 const pasteText = byId("paste-text"), review = byId("review"), oneStatus = byId("one-status");
-let pots = [];
+const saveOne = byId("one").querySelector("button"), check = byId("check");
+let pots = [], savedNote = "";
 // A creation whose response never arrived. Until it is confirmed, only an
-// identical retry (same request ID and names) is allowed, so a lost response
-// can never lead to the same pots being created twice.
+// identical retry (same request ID and names) is allowed, from either tab, so
+// a lost response can never lead to the same pots being created twice.
 let pending = null;
+// True while a creation request is on its way: the save, check and create
+// buttons are disabled, which also stops Enter from submitting the form.
+let busy = false;
 
 function newRequestId() {
   if (crypto.randomUUID) return crypto.randomUUID();
@@ -196,7 +205,9 @@ function newRequestId() {
   const h = [...b].map(x => x.toString(16).padStart(2, "0")).join("");
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
-function length(name) { return [...name].length; }
+const clean = name => name.replace(EDGES, "");
+const length = name => [...name].length;
+const plural = count => `${count} pot${count === 1 ? "" : "s"}`;
 function el(tag, text, className) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
@@ -217,6 +228,7 @@ function renderPots() {
   const head = el("div", undefined, "head");
   head.append(el("h2", "Pots · " + pots.length), add);
   section.replaceChildren(head);
+  if (savedNote) section.append(el("p", savedNote));
   if (!pots.length) return section.append(el("p", "No pots yet. Add them one by one or paste a list."));
   const grid = el("div", undefined, "grid");
   for (const pot of pots) {
@@ -235,25 +247,38 @@ function openDetail(pot) {
 }
 byId("close-detail").onclick = () => detail.close();
 
-function addPots(created) {
-  pots.push(...created);
-  renderPots();
-}
+// Sends attempt once and returns its pots, or null when the page has moved on
+// (signed out or reloaded) and the answer must not be shown.
 async function createPots(attempt) {
-  const result = await fetch("/pots", {
-    method: "POST", cache: "no-store", redirect: "error",
-    headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({request_id: attempt.id, names: attempt.names}),
-  });
-  if (!result.ok) throw result.status;
-  return result.json();
+  const current = generation;
+  busy = true;
+  setBusy();
+  try {
+    const created = await request("/pots", "POST", {request_id: attempt.id, names: attempt.names});
+    if (current !== generation) return null;
+    pots.push(...created);
+    savedNote = `Saved ${plural(created.length)}.`;
+    renderPots();
+    return created;
+  } finally {
+    busy = false;
+    setBusy();
+  }
+}
+function setBusy() {
+  for (const button of [saveOne, check, ...review.querySelectorAll("button")]) button.disabled = busy;
 }
 // Network failures and server errors leave the outcome unknown.
-const unconfirmed = error => !(typeof error === "number" && error < 500);
+const unconfirmed = error => !(error.status < 500);
 function failure(error) {
-  if (unconfirmed(error)) return "Not confirmed. Check your connection, then try again.";
-  if (error === 401 || error === 403) return "Sign in again to save pots.";
+  if (unconfirmed(error)) return "Pending confirmation. Check your connection, then try again.";
+  if (error.status === 401 || error.status === 403) return "Sign in again to save pots.";
   return "Not saved. Check the names and try again.";
+}
+// The list positions the server rejected, e.g. [2] for the third name.
+function rejectedPositions(error) {
+  if (error.status !== 422 || !Array.isArray(error.detail?.detail)) return [];
+  return error.detail.detail.map(item => item.loc?.[2]).filter(Number.isInteger);
 }
 
 function selectTab(paste) {
@@ -277,18 +302,18 @@ byId("close-sheet").onclick = () => sheet.close();
 
 byId("one").onsubmit = async event => {
   event.preventDefault();
-  const name = nameInput.value.trim();
-  if (pending?.kind === "paste") return oneStatus.textContent = "Finish the pasted list first.";
+  const name = clean(nameInput.value);
+  if (pending?.kind === "paste") return oneStatus.textContent = "Finish saving the pasted list first.";
   if (!pending) {
     if (!name) return oneStatus.textContent = "Enter a name.";
     if (length(name) > MAX_NAME) return oneStatus.textContent = `Use at most ${MAX_NAME} characters (${length(name)}).`;
   }
   const attempt = pending || {kind: "one", id: newRequestId(), names: [name]};
   try {
-    addPots(await createPots(attempt));
+    if (!await createPots(attempt)) return;
     pending = null;
     nameInput.value = "";
-    oneStatus.textContent = "Added " + attempt.names[0] + ".";
+    oneStatus.textContent = `Saved ${attempt.names[0]}.`;
   } catch (error) {
     pending = unconfirmed(error) ? attempt : null;
     oneStatus.textContent = failure(error);
@@ -299,8 +324,8 @@ byId("one").onsubmit = async event => {
 
 function parsePaste(text) {
   const rows = [], problems = [], counts = new Map();
-  text.split(/\r?\n/).forEach((raw, index) => {
-    const name = raw.trim();
+  text.split(LINE_BREAK).forEach((raw, index) => {
+    const name = clean(raw);
     if (!name) return;
     rows.push({line: index + 1, name});
     counts.set(name, (counts.get(name) || 0) + 1);
@@ -309,31 +334,32 @@ function parsePaste(text) {
   if (rows.length > MAX_PASTE) problems.unshift(`At most ${MAX_PASTE} names per paste (${rows.length}).`);
   return {rows, problems, repeats: [...counts].filter(([, count]) => count > 1)};
 }
-function showReview(checked, message) {
+function showReview(checked, messages = []) {
   review.replaceChildren();
-  if (message) review.append(el("p", message, "problem"));
+  for (const message of messages) review.append(el("p", message, "problem"));
+  if (pending?.kind === "one") return review.append(el("p", `Finish saving ${pending.names[0]} first.`, "problem"));
   if (!checked.rows.length) return review.append(el("p", "No names yet."));
   if (checked.problems.length) {
     review.append(el("p", "Nothing will be created:", "problem"));
     for (const problem of checked.problems) review.append(el("p", problem, "problem"));
     return;
   }
-  const count = checked.rows.length;
-  let summary = `Creates ${count} pot${count === 1 ? "" : "s"}`;
+  const count = plural(checked.rows.length);
+  let summary = `Creates ${count}`;
   if (checked.repeats.length) summary += " · Repeated: " + checked.repeats.map(([name, n]) => `${name} ×${n}`).join(", ");
   review.append(el("p", summary));
-  const confirm = el("button", pending ? "Try again" : `Create ${count} pot${count === 1 ? "" : "s"}`);
+  const confirm = el("button", pending ? "Try again" : `Create ${count}`);
   confirm.type = "button";
-  confirm.onclick = () => submitPaste(checked, confirm);
+  confirm.onclick = () => submitPaste(checked);
   review.append(confirm);
+  setBusy();
 }
-byId("check").onclick = () => showReview(parsePaste(pasteText.value));
+check.onclick = () => showReview(parsePaste(pasteText.value));
 pasteText.oninput = () => review.replaceChildren();
-async function submitPaste(checked, button) {
+async function submitPaste(checked) {
   const attempt = pending || {kind: "paste", id: newRequestId(), names: checked.rows.map(row => row.name)};
-  button.disabled = true;
   try {
-    addPots(await createPots(attempt));
+    if (!await createPots(attempt)) return;
     pending = null;
     pasteText.value = "";
     review.replaceChildren();
@@ -342,7 +368,9 @@ async function submitPaste(checked, button) {
   } catch (error) {
     pending = unconfirmed(error) ? attempt : null;
     lockEditing();
-    showReview(checked, failure(error));
+    const lines = rejectedPositions(error).map(position => `Line ${checked.rows[position].line}: not accepted by the server.`);
+    if (!lines.length) return showReview(checked, [failure(error)]);
+    review.replaceChildren(...["Nothing was created:", ...lines].map(line => el("p", line, "problem")));
   }
 }
 
