@@ -2,7 +2,7 @@
 
 Signatures list the operation, any parameters (`location:name:type:presence`), request body, success status and result. The request suffix indicates whether the body is required or optional. A dash means no body. Configuration signatures show the default or credential requirement.
 
-All catalogue operations require a valid `Cf-Access-Jwt-Assertion` header from Cloudflare Access and the [owner session](learn.md#owner-session) cookie. All writes, including sign-in and sign-out, require an `Origin` matching [APP_ORIGIN](#app_origin). A missing or invalid credential can return 401, a disallowed account or origin returns 403 and unavailable access configuration or key retrieval returns 503.
+All catalogue and pot operations require a valid `Cf-Access-Jwt-Assertion` header from Cloudflare Access and the [owner session](learn.md#owner-session) cookie. All writes, including sign-in and sign-out, require an `Origin` matching [APP_ORIGIN](#app_origin). A missing or invalid credential can return 401, a disallowed account or origin returns 403 and unavailable access configuration or key retrieval returns 503.
 
 <a name="post-productsdraft"></a>
 
@@ -137,6 +137,26 @@ DELETE /growing-media/{medium_id} path:medium_id:integer:required - 204 -
 Deletes a recipe and its components by integer ID. Returns no body. An unknown ID returns 404. Invalid input returns 422.
 
 Learn about [growing medium](learn.md#growing-medium).
+
+## POST /pots
+
+```contract
+POST /pots PotsCreate:required 201 list[PotRead]
+```
+
+Send a `request_id` (a UUID chosen by the client) and `names`, a list of 1 to 200 pot names. Each name is trimmed and must then have 1 to 30 characters. Names may repeat: every entry creates its own pot with its own ID. If any name is invalid, nothing is created and 422 locates it by list position. Returns the new pots in the order sent, with null care dates. Sending the same `request_id` and names again returns the same pots without creating more. The same `request_id` with different names returns 409.
+
+Learn about [pot](learn.md#pot).
+
+## GET /pots
+
+```contract
+GET /pots - 200 list[PotRead]
+```
+
+Takes no arguments. Returns every pot in creation order with `last_watered_at`, `last_fed_at` and `last_supplemented_at`. These dates are null until care can be recorded.
+
+Learn about [pot](learn.md#pot).
 
 ## APP_ORIGIN
 

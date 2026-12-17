@@ -53,7 +53,7 @@ The local server starts without private access credentials. Try the [offline gui
 
 ## Project
 
-The mobile view at `/` lets one owner inspect products and growing media through Google sign-in and Cloudflare Access. Private data stays unavailable without [access configuration](docs/reference.md#app_origin). Public registration and label scanning are disabled. Keep the development server local. For the mobile test, use installed Chrome or run `python -m playwright install chromium` in the active development environment. See [current API behavior](docs/reference.md) and the [planned v0.1 workflow](docs/PRD.md#v01-workflow).
+The mobile view at `/` lets one owner add pots one at a time or from a pasted list, browse them in creation order, and inspect products and growing media, through Google sign-in and Cloudflare Access. Private data stays unavailable without [access configuration](docs/reference.md#app_origin). Public registration and label scanning are disabled. Keep the development server local. For the mobile test, use installed Chrome or run `python -m playwright install chromium` in the active development environment. See [current API behavior](docs/reference.md) and the [planned v0.1 workflow](docs/PRD.md#v01-workflow).
 
 - [Requirements](docs/PRD.md) · [Spec and tickets](https://github.com/anitacyujie/indoor-plant-care/issues/2) · [Roadmap](docs/roadmap.md)
 - [Glossary](GLOSSARY.md) · [Architecture and decisions](docs/architecture.md) · [Product internals](docs/product.md)

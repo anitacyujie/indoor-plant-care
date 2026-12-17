@@ -1,5 +1,7 @@
 import time
 
+from uuid import uuid4
+
 import jwt
 import pytest
 from freezegun import freeze_time
@@ -19,6 +21,15 @@ def assertion(provider, case):
         "other": {"email": "other@example.test", "sub": "other"},
         "global": {"type": "org"},
     }[case])
+
+
+POT = "Secret fern"
+
+
+def create_pot(client):
+    response = client.post("/pots", json={"request_id": str(uuid4()), "names": [POT]})
+    assert response.status_code == 201
+    return response.json()
 
 
 INVALID = ["missing", "forged", "expired", "issuer", "audience", "other", "global"]
@@ -95,6 +106,7 @@ def test_denied_catalogue_access(private_client, provider, product, medium, case
     client.headers[HEADER] = valid
     assert client.post("/session").status_code == 204
     records = create_catalogue(client, product, medium)
+    pots = create_pot(client)
 
     if case in INVALID:
         client.headers[HEADER] = assertion(provider, case)
@@ -118,10 +130,18 @@ def test_denied_catalogue_access(private_client, provider, product, medium, case
             denied = client.request(method, url, json=body)
             assert denied.status_code in (401, 403), (case, method, url)
             assert data["name"] not in denied.text
+    pot_requests = [("POST", "/pots", {"request_id": str(uuid4()), "names": ["Forbidden"]})]
+    if case != "cross-site":
+        pot_requests.append(("GET", "/pots", None))
+    for method, url, body in pot_requests:
+        denied = client.request(method, url, json=body)
+        assert denied.status_code in (401, 403), (case, method, url)
+        assert POT not in denied.text
     client.headers.update({HEADER: valid, "Origin": ORIGIN})
     if case != "cross-site":
         assert client.post("/session").status_code == 204
     assert_catalogue_unchanged(client, records)
+    assert client.get("/pots").json() == pots
 
 
 @pytest.mark.parametrize("offset", [0, 1])
@@ -160,6 +180,7 @@ def test_session_expiry(private_client, provider, product, medium, offset):
 
 def test_sign_out_and_replay(client, provider, product):
     original = client.post("/products", json=product).json()
+    pots = create_pot(client)
     cookie = client.cookies["__Host-workspace"]
     assert client.post("/logout", headers={"Origin": "https://other.example.test"}).status_code == 403
     assert client.get("/products").json() == [original]
@@ -169,6 +190,7 @@ def test_sign_out_and_replay(client, provider, product):
         assert "__Host-workspace" not in client.cookies
         client.cookies.set("__Host-workspace", cookie)
         assert client.get("/products").status_code == 401
+        assert client.get("/pots").status_code == 401
         assert client.post("/session").status_code == 401
         client.cookies.clear()
         assert client.post("/session").status_code == 401
@@ -181,6 +203,7 @@ def test_sign_out_and_replay(client, provider, product):
         client.headers[HEADER] = provider.assertion()
         assert client.post("/session").status_code == 204
         assert client.get("/products").json() == [original]
+        assert client.get("/pots").json() == pots
         client.cookies.clear()
         client.cookies.set("__Host-workspace", cookie)
         assert client.get("/products").status_code == 401

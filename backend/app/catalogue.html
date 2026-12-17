@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Plant care · Private catalogue</title>
+<title>Plant care · Private workspace</title>
 <style>
   * { box-sizing: border-box }
   body { margin: 0; background: #f6f6ef; color: #183e30; font: 1rem/1.5 system-ui, sans-serif }
@@ -24,6 +24,27 @@
   .row::before { content: ""; flex: none; width: .75rem; height: 1.3rem; background: #61996b;
                   border-radius: 100% 0; transform: rotate(15deg) }
   section + section .row::before { background: #b4774e; border-radius: 50%; height: .75rem }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: .8rem }
+  .head button { min-height: 40px; padding: .4rem 1rem }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem }
+  .pot { display: flex; flex-direction: column; align-items: flex-start; gap: .2rem; text-align: left;
+         background: white; color: inherit; font-weight: 400; overflow-wrap: anywhere }
+  .pot span, dd { color: #53675c; font-size: .9rem }
+  dialog { width: min(94vw, 30rem); border: 0; border-radius: 1.25rem; padding: 1.25rem; color: inherit; background: #f6f6ef }
+  dialog::backdrop { background: #0b241d80 }
+  dialog h2 { margin-top: 0 }
+  [role=tablist] { display: flex; gap: .4rem; margin-bottom: 1rem }
+  [role=tab] { flex: 1; background: #e6eddf; color: inherit }
+  [role=tab][aria-selected=true] { background: #195a43; color: white }
+  label { display: block; margin-bottom: .6rem }
+  input, textarea { display: block; width: 100%; margin-top: .3rem; font: inherit; padding: .7rem;
+                    border: 1px solid #ced9cc; border-radius: .8rem; background: white }
+  textarea { min-height: 9rem }
+  .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .8rem }
+  .secondary { background: #e6eddf; color: #195a43 }
+  .problem { color: #8a2416 }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: .3rem 1rem }
+  dt { font-weight: 600 } dd { margin: 0 }
 </style>
 <main>
   <header>
@@ -35,12 +56,39 @@
     Plant care
     <button id="logout" hidden>Sign out</button>
   </header>
-  <h1>My catalogue</h1>
+  <h1>My pots</h1>
   <div id="state" role="status"><strong id="title">Loading…</strong><p id="note"></p>
     <button id="action" hidden></button>
   </div>
   <div id="lists"></div>
 </main>
+<dialog id="sheet" aria-labelledby="sheet-title">
+  <h2 id="sheet-title">New pot</h2>
+  <div role="tablist">
+    <button type="button" role="tab" id="tab-one" aria-selected="true">One pot</button>
+    <button type="button" role="tab" id="tab-paste" aria-selected="false">Paste list</button>
+  </div>
+  <form id="one">
+    <label>Pot name<input id="pot-name" autocomplete="off" enterkeyhint="next"></label>
+    <button>Save and add another</button>
+    <p id="one-status" role="status"></p>
+  </form>
+  <div id="paste" hidden>
+    <label>One name per line<textarea id="paste-text"></textarea></label>
+    <button type="button" id="check">Check</button>
+    <div id="review" role="status"></div>
+  </div>
+  <div class="actions"><button type="button" class="secondary" id="close-sheet">Close</button></div>
+</dialog>
+<dialog id="detail" aria-labelledby="detail-title">
+  <h2 id="detail-title"></h2>
+  <dl>
+    <dt>Last watered</dt><dd>Unknown</dd>
+    <dt>Last fed</dt><dd>Unknown</dd>
+    <dt>Last supplement</dt><dd>Unknown</dd>
+  </dl>
+  <div class="actions"><button type="button" class="secondary" id="close-detail">Close</button></div>
+</dialog>
 <script>
 const byId = id => document.getElementById(id);
 const state = byId("state"), lists = byId("lists"), action = byId("action"), logout = byId("logout");
@@ -75,10 +123,13 @@ function group(title, rows, describe) {
   }
   lists.append(section);
 }
-async function request(path, method = "GET") {
-  const result = await fetch(path, {method, cache: "no-store", redirect: "error"});
-  if (!result.ok) throw result.status;
-  if (method === "GET") return result.json();
+// Fails with {status, detail}; a network failure has no status.
+async function request(path, method = "GET", body) {
+  const options = {method, cache: "no-store", redirect: "error"};
+  if (body !== undefined) Object.assign(options, {headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const result = await fetch(path, options);
+  if (!result.ok) throw {status: result.status, detail: await result.json().catch(() => null)};
+  if (method === "GET" || body !== undefined) return result.json();
 }
 let generation = 0;
 async function load(signIn = false) {
@@ -88,16 +139,22 @@ async function load(signIn = false) {
     if (signIn) await request("/session", "POST");
     if (current !== generation) return;
     logout.hidden = false;
+    const potList = await request("/pots");
+    if (current !== generation) return;
     const products = await request("/products");
     if (current !== generation) return;
     const media = await request("/growing-media");
     if (current !== generation) return;
-    if (!products.length && !media.length) return show("Your catalogue is empty");
+    lists.replaceChildren();
     state.hidden = true;
+    pots = potList;
+    renderPots();
+    if (!products.length && !media.length) return lists.append(el("p", "Your catalogue is empty"));
     group("Products", products, p => p.brand + " · " + (p.type === "additive" ? "Supplement" : p.type.replaceAll("_", " ")));
     group("Growing media", media, m => m.method + " · " + m.components.length + " ingredients");
-  } catch (status) {
+  } catch (error) {
     if (current !== generation) return;
+    const status = error.status;
     if (signIn && status === 401) {
       logout.hidden = true;
       return show("A fresh sign-in is needed",
@@ -120,6 +177,204 @@ logout.onclick = async () => {
     logout.disabled = false;
   }
 };
+// Pots. Names are trimmed and must have 1 to 30 characters; a paste may hold
+// up to 200. The server checks the same rules; the page checks first so it
+// can point at line numbers in the text as pasted.
+const MAX_NAME = 30, MAX_PASTE = 200;
+// The whitespace the server trims (Unicode White_Space, WHITESPACE_CODE_POINTS
+// in app/pots/schemas.py). JavaScript's trim()
+// differs: it keeps U+0085 and removes U+FEFF.
+const SPACE = "[\\t\\n\\v\\f\\r \\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]";
+const EDGES = new RegExp(`^${SPACE}+|${SPACE}+$`, "g");
+const LINE_BREAK = /\r\n|[\n\r\u2028\u2029]/;
+const sheet = byId("sheet"), detail = byId("detail"), nameInput = byId("pot-name");
+const pasteText = byId("paste-text"), review = byId("review"), oneStatus = byId("one-status");
+const saveOne = byId("one").querySelector("button"), check = byId("check");
+let pots = [], savedNote = "";
+// A creation whose response never arrived. Until it is confirmed, only an
+// identical retry (same request ID and names) is allowed, from either tab, so
+// a lost response can never lead to the same pots being created twice.
+let pending = null;
+// True while a creation request is on its way: the save, check and create
+// buttons are disabled, which also stops Enter from submitting the form.
+let busy = false;
+
+function newRequestId() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = b[6] & 15 | 64; b[8] = b[8] & 63 | 128;
+  const h = [...b].map(x => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+const clean = name => name.replace(EDGES, "");
+const length = name => [...name].length;
+const plural = count => `${count} pot${count === 1 ? "" : "s"}`;
+function el(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function renderPots() {
+  let section = byId("pots");
+  if (!section) {
+    section = el("section");
+    section.id = "pots";
+    lists.prepend(section);
+  }
+  const add = el("button", "New pot");
+  add.type = "button";
+  add.onclick = openSheet;
+  const head = el("div", undefined, "head");
+  head.append(el("h2", "Pots · " + pots.length), add);
+  section.replaceChildren(head);
+  if (savedNote) section.append(el("p", savedNote));
+  if (!pots.length) return section.append(el("p", "No pots yet. Add them one by one or paste a list."));
+  const grid = el("div", undefined, "grid");
+  for (const pot of pots) {
+    const tile = el("button", undefined, "pot");
+    tile.type = "button";
+    tile.append(el("strong", pot.name), el("span", "Last watered: Unknown"));
+    tile.onclick = () => openDetail(pot);
+    grid.append(tile);
+  }
+  section.append(grid);
+}
+// Closing a modal dialog returns focus to the tile, so the list keeps its place.
+function openDetail(pot) {
+  byId("detail-title").textContent = pot.name;
+  detail.showModal();
+}
+byId("close-detail").onclick = () => detail.close();
+
+// Sends attempt once and returns its pots, or null when the page has moved on
+// (signed out or reloaded) and the answer must not be shown.
+async function createPots(attempt) {
+  const current = generation;
+  busy = true;
+  setBusy();
+  try {
+    const created = await request("/pots", "POST", {request_id: attempt.id, names: attempt.names});
+    if (current !== generation) return null;
+    pots.push(...created);
+    savedNote = `Saved ${plural(created.length)}.`;
+    renderPots();
+    return created;
+  } finally {
+    busy = false;
+    setBusy();
+  }
+}
+function setBusy() {
+  for (const button of [saveOne, check, ...review.querySelectorAll("button")]) button.disabled = busy;
+}
+// Network failures and server errors leave the outcome unknown.
+const unconfirmed = error => !(error.status < 500);
+function failure(error) {
+  if (unconfirmed(error)) return "Pending confirmation. Check your connection, then try again.";
+  if (error.status === 401 || error.status === 403) return "Sign in again to save pots.";
+  return "Not saved. Check the names and try again.";
+}
+// The list positions the server rejected, e.g. [2] for the third name.
+function rejectedPositions(error) {
+  if (error.status !== 422 || !Array.isArray(error.detail?.detail)) return [];
+  return error.detail.detail.map(item => item.loc?.[2]).filter(Number.isInteger);
+}
+
+function selectTab(paste) {
+  byId("tab-one").setAttribute("aria-selected", String(!paste));
+  byId("tab-paste").setAttribute("aria-selected", String(paste));
+  byId("one").hidden = paste;
+  byId("paste").hidden = !paste;
+  (paste ? pasteText : nameInput).focus();
+}
+byId("tab-one").onclick = () => selectTab(false);
+byId("tab-paste").onclick = () => selectTab(true);
+function lockEditing() {
+  nameInput.readOnly = pending?.kind === "one";
+  pasteText.readOnly = pending?.kind === "paste";
+}
+function openSheet() {
+  sheet.showModal();
+  selectTab(pending?.kind === "paste");
+}
+byId("close-sheet").onclick = () => sheet.close();
+
+byId("one").onsubmit = async event => {
+  event.preventDefault();
+  const name = clean(nameInput.value);
+  if (pending?.kind === "paste") return oneStatus.textContent = "Finish saving the pasted list first.";
+  if (!pending) {
+    if (!name) return oneStatus.textContent = "Enter a name.";
+    if (length(name) > MAX_NAME) return oneStatus.textContent = `Use at most ${MAX_NAME} characters (${length(name)}).`;
+  }
+  const attempt = pending || {kind: "one", id: newRequestId(), names: [name]};
+  try {
+    if (!await createPots(attempt)) return;
+    pending = null;
+    nameInput.value = "";
+    oneStatus.textContent = `Saved ${attempt.names[0]}.`;
+  } catch (error) {
+    pending = unconfirmed(error) ? attempt : null;
+    oneStatus.textContent = failure(error);
+  }
+  lockEditing();
+  nameInput.focus();
+};
+
+function parsePaste(text) {
+  const rows = [], problems = [], counts = new Map();
+  text.split(LINE_BREAK).forEach((raw, index) => {
+    const name = clean(raw);
+    if (!name) return;
+    rows.push({line: index + 1, name});
+    counts.set(name, (counts.get(name) || 0) + 1);
+    if (length(name) > MAX_NAME) problems.push(`Line ${index + 1}: more than ${MAX_NAME} characters (${length(name)}).`);
+  });
+  if (rows.length > MAX_PASTE) problems.unshift(`At most ${MAX_PASTE} names per paste (${rows.length}).`);
+  return {rows, problems, repeats: [...counts].filter(([, count]) => count > 1)};
+}
+function showReview(checked, messages = []) {
+  review.replaceChildren();
+  for (const message of messages) review.append(el("p", message, "problem"));
+  if (pending?.kind === "one") return review.append(el("p", `Finish saving ${pending.names[0]} first.`, "problem"));
+  if (!checked.rows.length) return review.append(el("p", "No names yet."));
+  if (checked.problems.length) {
+    review.append(el("p", "Nothing will be created:", "problem"));
+    for (const problem of checked.problems) review.append(el("p", problem, "problem"));
+    return;
+  }
+  const count = plural(checked.rows.length);
+  let summary = `Creates ${count}`;
+  if (checked.repeats.length) summary += " · Repeated: " + checked.repeats.map(([name, n]) => `${name} ×${n}`).join(", ");
+  review.append(el("p", summary));
+  const confirm = el("button", pending ? "Try again" : `Create ${count}`);
+  confirm.type = "button";
+  confirm.onclick = () => submitPaste(checked);
+  review.append(confirm);
+  setBusy();
+}
+check.onclick = () => showReview(parsePaste(pasteText.value));
+pasteText.oninput = () => review.replaceChildren();
+async function submitPaste(checked) {
+  const attempt = pending || {kind: "paste", id: newRequestId(), names: checked.rows.map(row => row.name)};
+  try {
+    if (!await createPots(attempt)) return;
+    pending = null;
+    pasteText.value = "";
+    review.replaceChildren();
+    lockEditing();
+    sheet.close();
+  } catch (error) {
+    pending = unconfirmed(error) ? attempt : null;
+    lockEditing();
+    const lines = rejectedPositions(error).map(position => `Line ${checked.rows[position].line}: not accepted by the server.`);
+    if (!lines.length) return showReview(checked, [failure(error)]);
+    review.replaceChildren(...["Nothing was created:", ...lines].map(line => el("p", line, "problem")));
+  }
+}
+
 addEventListener("pagehide", () => { ++generation; show("Loading…"); });
 addEventListener("pageshow", () => { logout.disabled = false; load(); });
 </script>
