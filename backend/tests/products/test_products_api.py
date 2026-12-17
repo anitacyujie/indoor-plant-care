@@ -1,6 +1,10 @@
 """API tests for creating and reading products."""
 
 import pytest
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.products.models import Product, ProductFormulation, ProductLabelDirection
 
 
 def create(client, product):
@@ -84,6 +88,30 @@ def test_duplicate_brand_and_name_returns_409(client, product, brand, name):
     assert len(client.get("/products").json()) == 1
 
 
+# PRD-06: an unknown form (a legacy additive) conflicts with any form of the
+# same brand and name, so the grower fills in the form instead of adding a
+# likely duplicate. In T04 the write API sets the form through type.
+@pytest.mark.parametrize(
+    "first, second",
+    [("additive", "liquid_fertilizer"), ("liquid_fertilizer", "additive"), ("additive", "additive")],
+    ids=["unknown-then-liquid", "liquid-then-unknown", "two-unknown"],
+)
+def test_unknown_form_conflicts_with_known_form(client, product, first, second):
+    first_product = create(client, product | {"type": first}).json()
+    response = create(client, product | {"type": second, "brand": "DYNA-GRO", "name": "foliage-pro"})
+    assert response.status_code == 409
+    assert "already exists" in response.json()["detail"]
+    assert client.get("/products").json() == [first_product]
+
+
+def test_same_brand_and_name_in_two_forms_created(client, product):
+    liquid = create(client, product | {"type": "liquid_fertilizer"})
+    powder = create(client, product | {"type": "soluble_powder"})
+    assert (liquid.status_code, powder.status_code) == (201, 201)
+    forms = [p["physical_form"] for p in client.get("/products").json()]
+    assert sorted(forms) == ["liquid", "soluble_powder"]
+
+
 def test_create_works_after_a_conflict(client, product):
     create(client, product)
     create(client, product)  # 409; its failed transaction must not linger
@@ -105,6 +133,22 @@ def test_list_is_sorted_by_brand_then_name_ignoring_case(client, product):
         create(client, product | {"brand": brand, "name": name})
     listed = [(p["brand"], p["name"]) for p in client.get("/products").json()]
     assert listed == [("a", "Y"), ("A", "z"), ("B", "w"), ("b", "x")]
+
+
+# PRD-44: ties on brand and name sort by form id, unknown last. An unknown
+# form beside known ones gets past the API only through a direct write.
+def test_list_ties_sort_by_form_unknown_last(client, isolated_engine):
+    with Session(isolated_engine) as session:
+        for brand, name, form in [
+            ("Acme", "Grow", "liquid"), ("Acme", "Grow", None),
+            ("Acme", "Grow", "granules"), ("acme", "grow", "soluble_powder"),
+        ]:
+            product = Product(brand=brand, name=name, role="fertilizer", physical_form=form)
+            product.formulations = [ProductFormulation()]
+            session.add(product)
+        session.commit()
+    listed = [p["physical_form"] for p in client.get("/products").json()]
+    assert listed == ["granules", "liquid", "soluble_powder", None]
 
 
 def test_list_includes_label_directions(client, product):
@@ -216,6 +260,53 @@ def test_replace_with_own_name_in_different_case_succeeds(client, product):
 
 
 
+# PRD-46: the form can change to fill it in or correct it. In T04 the write
+# API changes it only through type, so filling in a supplement's form (which
+# keeps the role) waits for T05.
+def test_replace_can_fill_in_form(client, product):
+    created = create(client, product | {"type": "additive"}).json()
+    response = replace(client, created["id"], product | {"type": "liquid_fertilizer"})
+    assert response.status_code == 200
+    assert (response.json()["role"], response.json()["physical_form"]) == ("fertilizer", "liquid")
+
+
+@pytest.mark.parametrize(
+    "existing, changing, change",
+    [
+        # Same brand and name: the powder becomes the liquid its namesake is (index).
+        ({"type": "liquid_fertilizer"}, {"type": "soluble_powder"}, {"type": "liquid_fertilizer"}),
+        # A liquid renamed onto an unknown-form namesake (API check).
+        ({"type": "additive"}, {"type": "liquid_fertilizer", "name": "Grow"}, {"type": "liquid_fertilizer"}),
+    ],
+    ids=["same-known-form", "onto-unknown-form"],
+)
+def test_replace_into_colliding_form_returns_409_and_keeps_product(client, product, existing, changing, change):
+    other = create(client, product | existing).json()
+    target = create(client, product | changing).json()
+    response = replace(client, target["id"], product | change)
+    assert response.status_code == 409
+    assert client.get(f"/products/{target['id']}").json() == target
+    assert client.get(f"/products/{other['id']}").json() == other
+
+
+# The unknown-form check must not count the product itself.
+@pytest.mark.parametrize("new_type", ["additive", "liquid_fertilizer"])
+def test_replace_unknown_form_product_with_itself_succeeds(client, product, new_type):
+    created = create(client, product | {"type": "additive"}).json()
+    response = replace(client, created["id"], product | {"type": new_type})
+    assert response.status_code == 200
+
+
+# Q1: PUT keeps the formulation and replaces its NPK and directions in place.
+def test_replace_keeps_formulation_id(client, product):
+    created = create(client, product).json()
+    body = replace(client, created["id"], changed(product)).json()
+    [before], [after] = created["formulations"], body["formulations"]
+    assert after["id"] == before["id"]
+    assert after["npk"] == {"n": 7, "p": 9, "k": 5, "basis": "elemental"}
+    assert [d["application"] for d in after["label_directions"]] == ["hydroponic"]
+
+
 def test_replace_keeps_other_products_directions(client, product):
     first = create(client, product).json()
     second = create(client, product | {"name": "Other"}).json()  # not "Grow", which changed() takes
@@ -225,12 +316,16 @@ def test_replace_keeps_other_products_directions(client, product):
 # --- DELETE /products/{id}
 
 
-def test_delete_returns_204_and_removes_product(client, product):
+def test_delete_returns_204_and_removes_product(client, product, isolated_engine):
     created = create(client, product).json()
     response = client.delete(f"/products/{created['id']}")
     assert response.status_code == 204
     assert response.content == b""
     assert client.get(f"/products/{created['id']}").status_code == 404
+    # Its formulation and directions went with it.
+    with Session(isolated_engine) as session:
+        for table in (ProductFormulation, ProductLabelDirection):
+            assert session.scalar(select(func.count()).select_from(table)) == 0
 
 
 def test_delete_keeps_other_products(client, product):

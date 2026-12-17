@@ -83,12 +83,13 @@ def session():
 
 
 @pytest.fixture
-def isolated_client():
-    """A test client whose requests use a fresh in-memory database.
+def isolated_engine():
+    """The fresh in-memory database behind isolated_client.
 
     An in-memory SQLite database exists only on the connection that made it,
     and TestClient handles requests in another thread. StaticPool hands
-    every session that one connection, so requests see the tables.
+    every session that one connection, so requests see the tables, and so
+    can a test that writes rows the API would refuse.
     """
     engine = create_db_engine(
         "sqlite://",
@@ -96,6 +97,14 @@ def isolated_client():
         connect_args={"check_same_thread": False},
     )
     Base.metadata.create_all(engine)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def isolated_client(isolated_engine):
+    """A test client whose requests use a fresh in-memory database."""
+    engine = isolated_engine
 
     def get_test_session():
         with Session(engine) as session:
@@ -104,7 +113,6 @@ def isolated_client():
     app.dependency_overrides[get_session] = get_test_session
     yield TestClient(app)
     app.dependency_overrides.clear()
-    engine.dispose()
 
 
 @pytest.fixture(scope="session")

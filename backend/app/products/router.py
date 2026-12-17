@@ -4,9 +4,9 @@ The API nests what the tables keep flat (npk -> four columns, frequency ->
 kind and days), so conversion is written out by hand in both directions.
 """
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import delete, func, select
-from sqlalchemy.orm import object_session, selectinload
+from sqlalchemy.orm import Session, object_session, selectinload
 
 from app.core.api import SessionDep, commit_or_conflict, get_or_404
 from app.products.models import Product, ProductFormulation, ProductLabelDirection
@@ -158,10 +158,38 @@ def row_to_direction(row: ProductLabelDirection) -> LabelDirection:
 router = APIRouter(prefix="/products", tags=["products"])
 
 DUPLICATE = ("uq_products_brand_name_form", "A product with this brand and name already exists")
+UNKNOWN_FORM_CONFLICT = (
+    "A product with this brand and name already exists, and one of them has an unknown form"
+)
+
+
+def check_unknown_form_conflict(session: Session, data: ProductCreate, product_id: int | None = None) -> None:
+    """409 if a product of the same brand and name has an unknown form, or
+    this one would, and the other's form is known (ADR 0006).
+
+    Two unknown forms, or two equal known ones, collide in the unique index.
+    This rule spans rows, so it is a lookup; a concurrent write could pass it,
+    which a single grower does not do. Runs before the product changes, so no
+    pending change is flushed early. product_id excludes the product itself.
+    """
+    _, form = ROLE_AND_FORM[data.type]
+    query = select(Product.id).where(
+        func.lower(Product.brand) == func.lower(data.brand),
+        func.lower(Product.name) == func.lower(data.name),
+    )
+    if form is None:
+        query = query.where(Product.physical_form.is_not(None))
+    else:
+        query = query.where(Product.physical_form.is_(None))
+    if product_id is not None:
+        query = query.where(Product.id != product_id)
+    if session.scalars(query).first() is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, UNKNOWN_FORM_CONFLICT)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 def create_product(data: ProductCreate, session: SessionDep) -> ProductRead:
+    check_unknown_form_conflict(session, data)
     product = fill_product(Product(), data)
     session.add(product)
     commit_or_conflict(session, *DUPLICATE)
@@ -176,7 +204,14 @@ def list_products(session: SessionDep) -> list[ProductRead]:
         .options(
             selectinload(Product.formulations).selectinload(ProductFormulation.label_directions)
         )
-        .order_by(func.lower(Product.brand), func.lower(Product.name))
+        # Ties (the same product in several forms) by form id, unknown last;
+        # SQLite would otherwise put NULL first.
+        .order_by(
+            func.lower(Product.brand),
+            func.lower(Product.name),
+            Product.physical_form.is_(None),
+            Product.physical_form,
+        )
     )
     return [product_to_read(product) for product in products]
 
@@ -188,8 +223,10 @@ def get_product(product_id: int, session: SessionDep) -> ProductRead:
 
 @router.put("/{product_id}")
 def replace_product(product_id: int, data: ProductCreate, session: SessionDep) -> ProductRead:
-    """Replace every field and all label directions; id and created_at stay."""
-    product = fill_product(get_or_404(session, Product, product_id, "Product"), data)
+    """Replace every field and all label directions; IDs and created_at stay."""
+    product = get_or_404(session, Product, product_id, "Product")
+    check_unknown_form_conflict(session, data, product_id)
+    product = fill_product(product, data)
     commit_or_conflict(session, *DUPLICATE)
     return product_to_read(product)
 
