@@ -8,7 +8,27 @@ def create(client, product):
 
 
 def without_saved_fields(body: dict) -> dict:
-    return {key: value for key, value in body.items() if key not in ("id", "created_at")}
+    """body without what the server assigns: product and formulation IDs and created_at."""
+    kept = {key: value for key, value in body.items() if key not in ("id", "created_at")}
+    kept["formulations"] = [
+        {key: value for key, value in f.items() if key != "id"} for f in kept["formulations"]
+    ]
+    return kept
+
+
+def as_read(written: dict, role: str = "fertilizer", physical_form: str | None = "liquid") -> dict:
+    """How a written product reads back, without saved fields: role and form on
+    the product, NPK and directions under its one formulation."""
+    return {
+        "brand": written["brand"],
+        "name": written["name"],
+        "role": role,
+        "physical_form": physical_form,
+        "notes": written["notes"],
+        "formulations": [
+            {"npk": written.get("npk"), "label_directions": written["label_directions"]}
+        ],
+    }
 
 
 # --- POST /products
@@ -20,7 +40,21 @@ def test_create_returns_201_with_saved_product(client, product):
     body = response.json()
     assert body["id"] == 1
     assert "created_at" in body
-    assert without_saved_fields(body) == product  # NPK comes back as numbers: 9, not "9"
+    # NPK comes back as numbers: 9, not "9".
+    assert without_saved_fields(body) == {
+        "brand": "Dyna-Gro",
+        "name": "Foliage-Pro",
+        "role": "fertilizer",
+        "physical_form": "liquid",
+        "notes": "Urea-free.",
+        "formulations": [
+            {
+                "npk": {"n": 9, "p": 3, "k": 6, "basis": "oxide"},
+                "label_directions": product["label_directions"],
+            }
+        ],
+    }
+    assert isinstance(body["formulations"][0]["id"], int)
 
 
 def test_created_product_can_be_read_back(client, product):
@@ -76,7 +110,7 @@ def test_list_is_sorted_by_brand_then_name_ignoring_case(client, product):
 def test_list_includes_label_directions(client, product):
     create(client, product)
     listed = client.get("/products").json()
-    assert listed[0]["label_directions"] == product["label_directions"]
+    assert listed[0]["formulations"][0]["label_directions"] == product["label_directions"]
 
 
 # --- GET /products/{id}
@@ -125,9 +159,9 @@ def test_replace_returns_new_content_with_same_id_and_created_at(client, product
     assert response.status_code == 200
     body = response.json()
     assert (body["id"], body["created_at"]) == (created["id"], created["created_at"])
-    assert without_saved_fields(body) == changed(product) | {
-        "label_directions": [changed(product)["label_directions"][0] | {"use": None}]
-    }
+    assert without_saved_fields(body) == as_read(
+        changed(product) | {"label_directions": [changed(product)["label_directions"][0] | {"use": None}]}
+    )
 
 
 def test_replaced_product_is_read_back(client, product):
@@ -149,7 +183,8 @@ def test_replace_can_remove_npk(client, product):
     created = create(client, product).json()
     del product["npk"]
     product["type"] = "additive"
-    assert replace(client, created["id"], product).json()["npk"] is None
+    body = replace(client, created["id"], product).json()
+    assert body["formulations"][0]["npk"] is None
 
 
 def test_replace_unknown_product_returns_404(client, product):

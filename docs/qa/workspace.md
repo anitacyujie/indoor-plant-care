@@ -120,6 +120,12 @@ Targeted mutations of the storage slice on 2026-12-16, each in a temporary copy,
 - PRD-27 and PRD-30 caught positions unique across the table and uses unique across formulations.
 - PRD-40 caught the cascade removed from product to formulation and from formulation to direction.
 
+Targeted mutations of the read-shape slice on 2026-12-16:
+
+- W11 caught a formulation per direction, regenerated direction IDs, directions joined to the wrong formulation, notes not copied and `created_at` reset. `test_upgrade_and_restore` passed when first written, because the migration it checks landed in the storage slice; these mutations show it fails when the upgrade breaks.
+- PRD-42 caught formulations read newest first and a form never read.
+- W28 caught the catalogue page still reading `type` and printing an unknown form.
+
 ## Risks
 
 - High (R1, R4, R5, R10, R12). Missing or misassigned history after retries, corrections or migration. Compare complete fixtures and unrelated records.

@@ -143,6 +143,7 @@ docs/product.md#6-tests
 docs/product.md#7-deferred-work
 docs/product.md#7-open-questions-and-work-in-progress
 docs/product.md#product
+docs/product.md#read-shape
 docs/qa/README.md
 docs/qa/README.md#1-goal
 docs/qa/README.md#2-scope

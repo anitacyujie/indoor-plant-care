@@ -13,6 +13,7 @@ from app.products.models import Product, ProductFormulation, ProductLabelDirecti
 from app.products.schemas import (
     AsNeededFrequency,
     EveryWateringFrequency,
+    FormulationRead,
     IntervalFrequency,
     LabelDirection,
     Npk,
@@ -27,7 +28,6 @@ ROLE_AND_FORM = {
     "soluble_powder": ("fertilizer", "soluble_powder"),
     "additive": ("supplement", None),
 }
-TYPE_OF = {role_and_form: type for type, role_and_form in ROLE_AND_FORM.items()}
 
 
 def fill_product(product: Product, data: ProductCreate) -> Product:
@@ -107,7 +107,19 @@ def direction_to_row(direction: LabelDirection, position: int) -> ProductLabelDi
 
 
 def product_to_read(product: Product) -> ProductRead:
-    formulation = product.formulations[0]
+    return ProductRead(
+        id=product.id,
+        created_at=product.created_at,
+        brand=product.brand,
+        name=product.name,
+        role=product.role,
+        physical_form=product.physical_form,
+        notes=product.notes,
+        formulations=[formulation_to_read(f) for f in product.formulations],
+    )
+
+
+def formulation_to_read(formulation: ProductFormulation) -> FormulationRead:
     npk = None
     if formulation.npk_n is not None:
         npk = Npk(
@@ -116,15 +128,10 @@ def product_to_read(product: Product) -> ProductRead:
             k=formulation.npk_k,
             basis=formulation.npk_basis,
         )
-    return ProductRead(
-        id=product.id,
-        created_at=product.created_at,
-        brand=product.brand,
-        name=product.name,
-        type=TYPE_OF[(product.role, product.physical_form)],
+    return FormulationRead(
+        id=formulation.id,
         npk=npk,
         label_directions=[row_to_direction(row) for row in formulation.label_directions],
-        notes=product.notes,
     )
 
 

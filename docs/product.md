@@ -16,7 +16,7 @@ The private catalogue requires an [owner session](learn.md#owner-session) for ev
 
 ## 1. Shape (API)
 
-Defined in `backend/app/products/schemas.py`. `ProductCreate` is what the API accepts; `ProductRead` adds `id` and `created_at`.
+Defined in `backend/app/products/schemas.py`. `ProductCreate` is what the API accepts; `ProductRead`, what it returns, is shaped differently (see [the read shape](#read-shape)).
 
 ```json
 {
@@ -58,6 +58,31 @@ Each **label direction** is one dose and how often to apply it, in the units pri
 | `details` | text | Optional, defaults to `""`. The rest of the instruction as printed, e.g. "for the first 2 or 3 waterings" |
 
 Rule across directions: when **one application** has several directions, each needs a `use`, and no two may share one (ignoring case), so the user can tell them apart. A soil and a hydroponic direction are told apart by their application and need no `use`.
+
+### Read shape
+
+Reads show what the product is on the product and its composition under its formulations, oldest first. Every product has one formulation until versions arrive in T08; the write shape keeps `type`, `npk` and `label_directions` at the top level until T05. Directions are elided here:
+
+```text
+{
+  "id": 1,
+  "brand": "Dyna-Gro",
+  "name": "Foliage-Pro",
+  "role": "fertilizer",
+  "physical_form": "liquid",
+  "notes": "Urea-free.",
+  "created_at": "2026-12-16T08:00:00Z",
+  "formulations": [
+    {"id": 1, "npk": {"n": 9, "p": 3, "k": 6, "basis": "oxide"}, "label_directions": ["..."]}
+  ]
+}
+```
+
+| Field | Type | Rules |
+|---|---|---|
+| `role` | `fertilizer` / `supplement` | `type` `additive` reads as `supplement`; the others as `fertilizer` |
+| `physical_form` | `liquid` / `soluble_powder` / `granules` or `null` | `null` means unknown; only legacy supplements have it. `additive` writes `null` |
+| `formulations` | list | Each with its `id`, `npk` (object or `null`) and `label_directions` in label order |
 
 All objects reject unknown fields, so a typo such as `"dilutoin"` is an error rather than silently ignored.
 
