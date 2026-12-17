@@ -108,9 +108,10 @@ def config_contracts():
         for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Call) and ast.unparse(node.func) in {"os.environ.get", "os.getenv"}:
                 settings.add(ast.literal_eval(node.args[0]))
-    from app.core.config import LABEL_MODEL
+    from app.core.config import DEFAULT_TIMEZONE, LABEL_MODEL
     defaults = {"DATABASE_URL": "sqlite:///" + database.DEFAULT_DB_PATH.name,
-                "ANTHROPIC_API_KEY": "required-for-reader", "LABEL_MODEL": LABEL_MODEL}
+                "ANTHROPIC_API_KEY": "required-for-reader", "LABEL_MODEL": LABEL_MODEL,
+                "WORKSPACE_TIMEZONE": DEFAULT_TIMEZONE}
     for key in settings:
         result[key] = f"{key} {defaults.get(key, 'unset')}"
     return result

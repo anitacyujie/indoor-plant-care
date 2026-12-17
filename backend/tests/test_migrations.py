@@ -104,6 +104,9 @@ def test_downgrade_removes_all_tables(engine, alembic_config):
 # --- T04: products keep their label data under one initial formulation
 
 BEFORE_FORMULATIONS = "f757cc6cc581"
+# Later migrations change other tables (T06 adds pots.version), so these
+# tests stop at the formulation revision instead of head.
+AFTER_FORMULATIONS = "da20c71e45fc"
 
 
 def insert_legacy_product(connection, id, type, npk=None, brand="Acme", name=None):
@@ -126,7 +129,7 @@ def test_upgrade_maps_type_to_role_and_form(engine, alembic_config):
         insert_legacy_product(connection, 3, "additive", (0, 0, 100, "oxide"))
         insert_legacy_product(connection, 4, "additive")
 
-    command.upgrade(alembic_config, "head")
+    command.upgrade(alembic_config, AFTER_FORMULATIONS)
 
     with engine.connect() as connection:
         rows = connection.execute(text(
@@ -276,7 +279,7 @@ def test_upgrade_and_restore(engine, alembic_config, private_client, provider, t
     build_legacy_catalogue(engine, alembic_config)
     before = snapshot(engine, ["products", "product_label_directions", *UNRELATED_TABLES])
 
-    command.upgrade(alembic_config, "head")
+    command.upgrade(alembic_config, AFTER_FORMULATIONS)
 
     check_upgraded_catalogue(engine, before)
     upgraded = read_catalogue(private_client, provider, engine)
@@ -308,7 +311,7 @@ def test_downgrade_restores_original_rows(engine, alembic_config, tmp_path, monk
     build_legacy_catalogue(engine, alembic_config)
     before = snapshot(engine, ALL_LEGACY_TABLES)
 
-    command.upgrade(alembic_config, "head")
+    command.upgrade(alembic_config, AFTER_FORMULATIONS)
     command.downgrade(alembic_config, BEFORE_FORMULATIONS)
 
     assert snapshot(engine, ALL_LEGACY_TABLES) == before
@@ -352,7 +355,7 @@ HEAD_TABLES = ["products", "product_formulations", "product_label_directions", *
 )
 def test_downgrade_refuses_unrestorable_data(engine, alembic_config, statements, cause):
     build_legacy_catalogue(engine, alembic_config)
-    command.upgrade(alembic_config, "head")
+    command.upgrade(alembic_config, AFTER_FORMULATIONS)
     with engine.begin() as connection:
         for statement in statements:
             connection.execute(text(statement))
@@ -363,6 +366,40 @@ def test_downgrade_refuses_unrestorable_data(engine, alembic_config, statements,
         command.downgrade(alembic_config, BEFORE_FORMULATIONS)
 
     with engine.connect() as connection:
-        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "da20c71e45fc"
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == AFTER_FORMULATIONS
     assert snapshot(engine, HEAD_TABLES) == before
     assert checks_and_indexes(engine) == schema
+
+
+@pytest.mark.parametrize(("op", "pot", "version"), [
+    ("r", 7, 0), ("r", 8, 0), ("missing", 7, 0), ("second", 7, -1),
+], ids=["duplicate-target", "missing-pot", "missing-operation", "negative-version"])
+def test_care_migration(engine, alembic_config, op, pot, version):
+    from alembic.script import ScriptDirectory
+    from sqlalchemy.exc import IntegrityError
+
+    assert len(ScriptDirectory.from_config(alembic_config).get_heads()) == 1
+    command.upgrade(alembic_config, "f757cc6cc581")
+    with engine.begin() as db:
+        db.execute(text("INSERT INTO pot_creations VALUES ('a','hash','2026-01-01')"))
+        db.execute(text("INSERT INTO pots VALUES (7,'Fern','a','2026-01-01')"))
+        original = db.execute(text("SELECT * FROM pots")).all()
+    command.upgrade(alembic_config, "head")
+    with engine.begin() as db:
+        assert db.execute(text("SELECT id,name,request_id,created_at FROM pots")).all() == original
+        assert db.scalar(text("SELECT version FROM pots")) == 0
+        assert db.scalar(text("SELECT count(*) FROM care_events")) == 0
+        operation = text("INSERT INTO care_operations (request_id,entered_at) VALUES ('r','2026-01-02')")
+        event = text("INSERT INTO care_events (operation_id,pot_id,occurred_at,expected_version) "
+                     "VALUES (:op,:pot,'2026-01-02',:version)")
+        db.execute(operation)
+        with pytest.raises(IntegrityError):
+            db.execute(operation)
+        db.execute(event, dict(op="r", pot=7, version=0))
+        db.execute(text("INSERT INTO care_operations (request_id,entered_at) VALUES ('second','2026-01-02')"))
+        with pytest.raises(IntegrityError):
+            db.execute(event, dict(op=op, pot=pot, version=version))
+    command.downgrade(alembic_config, "f757cc6cc581")
+    with engine.connect() as db:
+        assert db.execute(text("SELECT * FROM pots")).all() == original
+        assert db.execute(text("SELECT * FROM pot_creations")).all() == [("a", "hash", "2026-01-01")]

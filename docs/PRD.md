@@ -33,6 +33,20 @@ A grower can walk through a collection on a phone, record care in place and undo
 
 - Historical import policy for later releases allows unknown products on legacy events only. No import workflow ships in v0.1.
 
+## T06 single-pot watering
+
+Tap the water drop on a pot row to record plain water immediately. Tap elsewhere on the row to open its history. Show relative dates for water, feed and supplement (Today, Yesterday, 3 days ago or Unknown). Keep rows and scroll position stable. Only the submitting pot locks while saving. Other pots can save independently.
+
+Use the tap time for occurrence and the first successful server write for entry. Store both in UTC. Use a configurable workspace calendar, defaulting to `America/Los_Angeles`, even when the device travels. Keep every same-day watering.
+
+While the page stays open, tap the same water button after an uncertain outcome to retry the original request unchanged. Never retry automatically. A confirmed rejection permits a fresh submission. On a stale version refresh that row and explain the conflict before the grower decides whether to tap again. Reload discards pending requests and reads current server history. A new tap after reload can create another event.
+
+On each confirmed save, replace that row's water button with Saved and Undo for five seconds from confirmation. Undo immediately without a prompt. Restore the water button on expiry. Reload ends the shortcut. In history, offer Undo under the event menu for effective standalone plain-water entries of any age. Require confirmation there. Both paths reverse only that operation, preserve later care and recompute dates. Undo keeps the audit trail and has no recovery window. Batch undo belongs to T17 and T18.
+
+Report a rejected undo as failed. For an uncertain undo, ask the grower to refresh and check history. Keep no pending undo request. If the event still appears, the grower can undo it there.
+
+Show exact local dates and times newest first, grouped by occurrence day. Initially include today and the previous 29 local dates. Collapse older entries behind Show earlier history with a remaining count. Each expansion starts at the newest remaining day and includes the preceding 29 dates, skipping empty gaps. Allow collapse back to the initial view.
+
 ## Deferred: label scanning
 
 Registration is infrequent and a scan saves only a few minutes. Use manual entry for v0.1. Retain the existing reader, fixtures and regression tests. [T01](https://github.com/anitacyujie/indoor-plant-care/issues/3) isolates draft checks without changing behavior. [T05](https://github.com/anitacyujie/indoor-plant-care/issues/7) simplifies registration. The separate v0.1 release decision disables scanning in both private and demo installations. Spec #2 independently requires the demo to disable paid calls. Defer scanning UX, model calls and further evaluation.

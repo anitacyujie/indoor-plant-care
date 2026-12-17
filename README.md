@@ -53,7 +53,9 @@ The local server starts without private access credentials. Try the [offline gui
 
 ## Project
 
-The mobile view at `/` lets one owner add pots one at a time or from a pasted list, browse them in creation order, and inspect products (with role and form; each product's label data sits under its formulation) and growing media, through Google sign-in and Cloudflare Access. Private data stays unavailable without [access configuration](docs/reference.md#app_origin). Public registration and label scanning are disabled. Keep the development server local. For the mobile test, use installed Chrome or run `python -m playwright install chromium` in the active development environment. See [current API behavior](docs/reference.md) and the [planned v0.1 workflow](docs/PRD.md#v01-workflow).
+The mobile view at `/` lets one owner add pots one at a time or from a pasted list, browse them in creation order, tap a drop to water, inspect history and undo a watering, and inspect products (with role and form; each product's label data sits under its formulation) and growing media, through Google sign-in and Cloudflare Access. Private data stays unavailable without [access configuration](docs/reference.md#app_origin). Public registration and label scanning are disabled. Keep the development server local. For the mobile test, use installed Chrome or run `python -m playwright install chromium` in the active development environment. See [current API behavior](docs/reference.md) and the [planned v0.1 workflow](docs/PRD.md#v01-workflow).
+
+Each watering creates a care operation keyed by request ID and a care event linked to a pot. Undo marks the operation and keeps both records. [Product care and batch actions](docs/roadmap.md) remain planned.
 
 - [Requirements](docs/PRD.md) · [Spec and tickets](https://github.com/anitacyujie/indoor-plant-care/issues/2) · [Roadmap](docs/roadmap.md)
 - [Glossary](GLOSSARY.md) · [Architecture and decisions](docs/architecture.md) · [Product internals](docs/product.md)

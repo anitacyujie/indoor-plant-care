@@ -42,6 +42,7 @@ docs/PRD.md#deferred-label-scanning
 docs/PRD.md#indoor-plant-care--product-requirements
 docs/PRD.md#outcome
 docs/PRD.md#release-gates
+docs/PRD.md#t06-single-pot-watering
 docs/PRD.md#v01-decisions-after-review
 docs/PRD.md#v01-workflow
 docs/adr/0001-pot-as-care-unit.md
@@ -80,6 +81,7 @@ docs/architecture.md#interfaces-and-ownership
 docs/architecture.md#private-catalogue-access
 docs/architecture.md#product-and-batch-decisions
 docs/architecture.md#proposed-write-path
+docs/architecture.md#single-pot-water-in-t06
 docs/architecture.md#workspace-architecture-proposal
 docs/checklist.md
 docs/checklist.md#before-every-commit
@@ -223,6 +225,7 @@ docs/qa/workspace.md#risks
 docs/qa/workspace.md#t02-owner-review
 docs/qa/workspace.md#t03-test-design
 docs/qa/workspace.md#t04-test-design
+docs/qa/workspace.md#t06-test-design
 docs/qa/workspace.md#workspace-v01-qa-plan
 docs/reference.md
 docs/reference.md#access_audience
@@ -236,6 +239,7 @@ docs/reference.md#get-growing-media
 docs/reference.md#get-growing-mediamedium_id
 docs/reference.md#get-health
 docs/reference.md#get-pots
+docs/reference.md#get-potspot_idhistory
 docs/reference.md#get-products
 docs/reference.md#get-productsproduct_id
 docs/reference.md#label_model
@@ -243,12 +247,15 @@ docs/reference.md#owner_email
 docs/reference.md#post-growing-media
 docs/reference.md#post-logout
 docs/reference.md#post-pots
+docs/reference.md#post-potspot_idundooperation_id
+docs/reference.md#post-potspot_idwater
 docs/reference.md#post-products
 docs/reference.md#post-productsdraft
 docs/reference.md#post-session
 docs/reference.md#put-growing-mediamedium_id
 docs/reference.md#put-productsproduct_id
 docs/reference.md#reference
+docs/reference.md#workspace_timezone
 docs/roadmap.md
 docs/roadmap.md#delivery-plan
 docs/roadmap.md#later-rules-to-preserve-in-the-design

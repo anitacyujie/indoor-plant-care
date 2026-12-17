@@ -47,3 +47,4 @@ class Pot(Base):
     name: Mapped[str]
     request_id: Mapped[str] = mapped_column(ForeignKey("pot_creations.request_id"), index=True)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
+    version: Mapped[int] = mapped_column(server_default="0")
