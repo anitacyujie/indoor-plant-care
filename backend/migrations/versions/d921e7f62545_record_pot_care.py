@@ -1,7 +1,7 @@
 """record pot care
 
 Revision ID: d921e7f62545
-Revises: f757cc6cc581
+Revises: da20c71e45fc
 Create Date: 2026-12-17 00:09:20.869628
 
 """
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision: str = 'd921e7f62545'
-down_revision: Union[str, Sequence[str], None] = 'f757cc6cc581'
+down_revision: Union[str, Sequence[str], None] = 'da20c71e45fc'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

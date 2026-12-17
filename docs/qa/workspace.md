@@ -77,41 +77,6 @@ Mutations of the review fixes on 2026-12-16: the race test caught a lost race an
 
 Line numbers in mobile errors count the pasted text as shown, including skipped blank lines. The server reports list positions; the page maps them back. HTTP checks cannot prove scroll position or focus; the mobile journey covers those. Archiving, renaming and deleting pots are outside T03.
 
-## T06 test design
-
-Owner-approved on 2026-12-17. Covers [T06](https://github.com/anitacyujie/indoor-plant-care/issues/8), the date display in [#27](https://github.com/anitacyujie/indoor-plant-care/issues/27) and the [single-pot decisions](../PRD.md#t06-single-pot-watering). Use synthetic pots, controlled browser and server clocks, an isolated SQLite database and a gateway that can delay or drop replies. API cases live in `backend/tests/pots/test_pots.py`, browser cases in `backend/tests/test_mobile.py` and migration checks in `backend/tests/test_migrations.py`. Stale and history undo cases span both API and browser tests.
-
-| Rule and test | Technique and expected result | Mutation to try |
-|---|---|---|
-| W06, W25 · test_water_target | Equivalence. Create two Ferns. Water the second twice on one day with distinct IDs. Reload and verify two operations with one event each, no product or dose, only its water date changed. Compare both timelines and all six dates. | Select by name or merge same-day events. |
-| W09, W17 · test_mobile_water | Mobile journey. Open and close detail on a scrolled list. Tap the drop without opening a form. Delay A, double tap A and save B first. Expect one write each, independent locks, unchanged order and scroll. Verify Today, Yesterday, 3 days ago and Unknown against API fields for all three dates, including after reload. | Lock every row or hard-code a date. |
-| W07 · test_water_replay | Race. Race identical requests, then replay after a version change. Expect the original IDs and one write. Reject changed time or target under the same key without mutation. Reject missing or malformed keys. | Check freshness before replay or ignore changed payload. |
-| W09 · test_water_timeout | State transition. Drop a committed reply and separately lose a request before commit. Pending confirmation waits for another tap, which repeats the exact key, target, version and time. Expect Saved and one event. Reload while pending reads server truth with no automatic submission or browser storage. | Regenerate the key or time, or retry on load. |
-| W07, W09 · test_stale_water | Two clients. Save on one, then submit an old version on the other. Expect conflict, Not saved, refreshed date and no extra event. Only a deliberate tap with a new ID can save again. Force rollback after event insertion and verify no partial operation, event or version update. | Skip the version check or commit early. |
-| W26 · test_water_calendar | Boundary. Tap at 23:59 and commit at 00:01 on the same UTC date. Compare separate UTC values and the local occurrence day. Check both DST transitions, a different device zone and a configured workspace zone. | Group by UTC or entry time. |
-| W33 · test_water_history_pages | Boundary. Seed days 0, 29, 30, 59, 100 and two events on day 101. Expect pages of 2, 2 and 3 with remaining counts 5, 3 and 0. Check descending local times, no duplicates, collapse, an empty recent window and a pot with no history. | Include day 30 initially or stop at an empty window. |
-| W34 · test_water_shortcut | Timer. Delay confirmation by three seconds. Two staggered saves each get five full seconds from Saved. At 4.999 seconds undo without a prompt. At five seconds the other button waters again. Reload clears shortcuts. | Start at tap or share a timer. |
-| W34, W30 · test_water_history_undo | Sequence. Cancel then confirm undo on an older expanded entry. Preserve later watering and unrelated pots. Reverse the latest and finally the only entry, checking prior date then Unknown after reload. Retain the operation trail, exclude reversed entries from history, counts and recovery. A second undo has no further effect. | Reverse the newest operation regardless of target or mark it deleted. |
-| W34 · test_undo_failure | Fault injection. Reject undo explicitly, then drop replies with and without commit. Distinguish failure from unknown outcome. No automatic retry or retained undo. Refresh and allow confirmed history undo only for the surviving event. | Assume success on timeout. |
-| W07, W24 · test_water_access | Access matrix. Deny anonymous, expired, signed-out and unrelated callers for history, write, replay and undo. Deny wrong-origin writes. Verify no disclosure or state change. | Resolve replay before authorization. |
-| W35 · test_care_migration | Storage. Upgrade a populated T03 fixture, compare existing data, verify empty history and one Alembic head. Check schema parity, foreign keys, unique operation keys and one event per operation per pot through direct writes. Downgrade a disposable copy and compare original data. | Remove a uniqueness constraint. |
-
-**2026-12-17 results** — All T06 cases passed. The following 16 targeted mutations failed their named tests in disposable copies. None survived.
-
-- W06/W25 caught a summary counting other pots. W09/W17 caught ignoring the feed field. The browser gateway supplies synthetic feed and supplement dates until product care ships.
-- W07 caught ignoring changed payloads and checking version before replay. W07/W09 caught bypassing freshness, committing before event insertion and skipping the stale row refresh. W09 caught generating a fresh attempt on retry.
-- W26 caught using UTC for local dates. W33 caught including day 30. W34 caught a 4.5 second timer, skipping menu confirmation and reporting success on a lost undo response. The confirmation case now asserts the dialog count directly. W30/W34 caught including reversed events.
-- W07/W24 caught removing owner enforcement (the protected router passed on first run). W35 caught removing the operation and pot uniqueness constraint.
-- Ran the mobile journey against loopback Uvicorn with synthetic Access and migrated SQLite. Reload showed the watering and then Unknown after confirmed undo. Live Access remains outside this fixture.
-
-Review follow-up, 2026-12-17 (same seams and rules):
-
-- W07/W26, `test_water_replay` and `test_water_invalid`: parameterize conflicting content and missing or malformed UUIDs. Reject a naive occurrence, negative or string version, or dose. W35, `test_care_migration`: isolate bad references, duplicate targets and negative versions with readable IDs.
-- W09, `test_mobile_water`: a late history reply cannot overwrite a reopened detail. W09, `test_water_timeout`: denial on retry cannot resolve a lost first reply. W34, `test_water_history_undo`: reversing an older entry preserves the newer shortcut. W26, `test_water_calendar`: a page left open across midnight refreshes the relative dates.
-
-**Review mutation results, 2026-12-17** — All 12 additional mutants were caught. W07/W26 detected a default string key, naive time, negative version, coerced string version and ignored dose. W35 detected relaxing the version CHECK and removing each foreign key independently. W09 caught discarding an ambiguous write after a denied retry and accepting an old response after reopening history. W34 caught clearing the newer shortcut on an unrelated undo. W26 caught removing the open-page calendar check.
-
-T06 covers standalone water only. Keep the batch, correction, product and deletion cases in their owning tickets.
 ## T04 test design
 
 Owner-approved on 2026-12-16 for [T04](https://github.com/anitacyujie/indoor-plant-care/issues/6), stories 8 and 9. Design decisions: [ADR 0006](../adr/0006-physical-form-in-product-identity.md), PRD-03, PRD-06, PRD-44, PRD-46 and W11. Migration fixtures are synthetic and written with direct SQL at revision `f757cc6cc581`. Expected values are written by hand from the fixture, not computed by the code under test. Paths are relative to `backend/tests/`; **T** is `products/test_product_table.py`, **F** the new `products/test_formulation_table.py`, **D** `products/test_label_direction_table.py`, **C** `products/test_product_conversion.py`, **A** `products/test_products_api.py`.
@@ -184,6 +149,44 @@ Targeted mutations of the API slice on 2026-12-16:
 A PR review then found that the several-formulations fix turned `PUT` on a product without formulation (left by a direct write) into a 500; A::`test_replace_product_without_formulation_creates_one` failed first, and `PUT` again writes its initial formulation.
 
 Mutations of the review fixes on 2026-12-17: the tests caught the direction delete skipped, `PUT` without the refusal, a refusal only from three formulations, a refusal of every product, each new downgrade check disabled and the NPK check applied to supplements too (caught by the round trip, whose fixture has a supplement without NPK). Not fixed, by decision: commit history (the QA traces of the storage and read-shape slices landed with the API slice), the restored copy's `owner_sessions` compared after sign-in, and ASCII-only case folding ([idea](../ideas.md#case-insensitive-names-beyond-ascii)).
+
+## T06 test design
+
+Owner-approved on 2026-12-17. Covers [T06](https://github.com/anitacyujie/indoor-plant-care/issues/8), the date display in [#27](https://github.com/anitacyujie/indoor-plant-care/issues/27) and the [single-pot decisions](../PRD.md#t06-single-pot-watering). Use synthetic pots, controlled browser and server clocks, an isolated SQLite database and a gateway that can delay or drop replies. API cases live in `backend/tests/pots/test_pots.py`, browser cases in `backend/tests/test_mobile.py` and migration checks in `backend/tests/test_migrations.py`. Stale and history undo cases span both API and browser tests.
+
+| Rule and test | Technique and expected result | Mutation to try |
+|---|---|---|
+| W06, W25 · test_water_target | Equivalence. Create two Ferns. Water the second twice on one day with distinct IDs. Reload and verify two operations with one event each, no product or dose, only its water date changed. Compare both timelines and all six dates. | Select by name or merge same-day events. |
+| W09, W17 · test_mobile_water | Mobile journey. Open and close detail on a scrolled list. Tap the drop without opening a form. Delay A, double tap A and save B first. Expect one write each, independent locks, unchanged order and scroll. Verify Today, Yesterday, 3 days ago and Unknown against API fields for all three dates, including after reload. | Lock every row or hard-code a date. |
+| W07 · test_water_replay | Race. Race identical requests, then replay after a version change. Expect the original IDs and one write. Reject changed time or target under the same key without mutation. Reject missing or malformed keys. | Check freshness before replay or ignore changed payload. |
+| W09 · test_water_timeout | State transition. Drop a committed reply and separately lose a request before commit. Pending confirmation waits for another tap, which repeats the exact key, target, version and time. Expect Saved and one event. Reload while pending reads server truth with no automatic submission or browser storage. | Regenerate the key or time, or retry on load. |
+| W07, W09 · test_stale_water | Two clients. Save on one, then submit an old version on the other. Expect conflict, Not saved, refreshed date and no extra event. Only a deliberate tap with a new ID can save again. Force rollback after event insertion and verify no partial operation, event or version update. | Skip the version check or commit early. |
+| W26 · test_water_calendar | Boundary. Tap at 23:59 and commit at 00:01 on the same UTC date. Compare separate UTC values and the local occurrence day. Check both DST transitions, a different device zone and a configured workspace zone. | Group by UTC or entry time. |
+| W33 · test_water_history_pages | Boundary. Seed days 0, 29, 30, 59, 100 and two events on day 101. Expect pages of 2, 2 and 3 with remaining counts 5, 3 and 0. Check descending local times, no duplicates, collapse, an empty recent window and a pot with no history. | Include day 30 initially or stop at an empty window. |
+| W34 · test_water_shortcut | Timer. Delay confirmation by three seconds. Two staggered saves each get five full seconds from Saved. At 4.999 seconds undo without a prompt. At five seconds the other button waters again. Reload clears shortcuts. | Start at tap or share a timer. |
+| W34, W30 · test_water_history_undo | Sequence. Cancel then confirm undo on an older expanded entry. Preserve later watering and unrelated pots. Reverse the latest and finally the only entry, checking prior date then Unknown after reload. Retain the operation trail, exclude reversed entries from history, counts and recovery. A second undo has no further effect. | Reverse the newest operation regardless of target or mark it deleted. |
+| W34 · test_undo_failure | Fault injection. Reject undo explicitly, then drop replies with and without commit. Distinguish failure from unknown outcome. No automatic retry or retained undo. Refresh and allow confirmed history undo only for the surviving event. | Assume success on timeout. |
+| W07, W24 · test_water_access | Access matrix. Deny anonymous, expired, signed-out and unrelated callers for history, write, replay and undo. Deny wrong-origin writes. Verify no disclosure or state change. | Resolve replay before authorization. |
+| W35 · test_care_migration | Storage. Upgrade a populated T03 fixture, compare existing data, verify empty history and one Alembic head. Check schema parity, foreign keys, unique operation keys and one event per operation per pot through direct writes. Downgrade a disposable copy and compare original data. | Remove a uniqueness constraint. |
+
+**2026-12-17 results** — All T06 cases passed. The following 16 targeted mutations failed their named tests in disposable copies. None survived.
+
+- W06/W25 caught a summary counting other pots. W09/W17 caught ignoring the feed field. The browser gateway supplies synthetic feed and supplement dates until product care ships.
+- W07 caught ignoring changed payloads and checking version before replay. W07/W09 caught bypassing freshness, committing before event insertion and skipping the stale row refresh. W09 caught generating a fresh attempt on retry.
+- W26 caught using UTC for local dates. W33 caught including day 30. W34 caught a 4.5 second timer, skipping menu confirmation and reporting success on a lost undo response. The confirmation case now asserts the dialog count directly. W30/W34 caught including reversed events.
+- W07/W24 caught removing owner enforcement (the protected router passed on first run). W35 caught removing the operation and pot uniqueness constraint.
+- Ran the mobile journey against loopback Uvicorn with synthetic Access and migrated SQLite. Reload showed the watering and then Unknown after confirmed undo. Live Access remains outside this fixture.
+
+Review follow-up, 2026-12-17 (same seams and rules):
+
+- W07/W26, `test_water_replay` and `test_water_invalid`: parameterize conflicting content and missing or malformed UUIDs. Reject a naive occurrence, negative or string version, or dose. W35, `test_care_migration`: isolate bad references, duplicate targets and negative versions with readable IDs.
+- W09, `test_mobile_water`: a late history reply cannot overwrite a reopened detail. W09, `test_water_timeout`: denial on retry cannot resolve a lost first reply. W34, `test_water_history_undo`: reversing an older entry preserves the newer shortcut. W26, `test_water_calendar`: a page left open across midnight refreshes the relative dates.
+
+**Review mutation results, 2026-12-17** — All 12 additional mutants were caught. W07/W26 detected a default string key, naive time, negative version, coerced string version and ignored dose. W35 detected relaxing the version CHECK and removing each foreign key independently. W09 caught discarding an ambiguous write after a denied retry and accepting an old response after reopening history. W34 caught clearing the newer shortcut on an unrelated undo. W26 caught removing the open-page calendar check.
+
+**Merge with T04, 2026-12-17.** T04 and T06 both added a migration on `f757cc6cc581`, which left two Alembic heads. `d921e7f62545` now revises `da20c71e45fc`, so T06 upgrades a T04 database. The T04 migration tests stop at `da20c71e45fc` instead of `head`, because `pots.version` from T06 changed their unrelated-table snapshot and a failed T04 downgrade now starts above T04. Mutation: restoring the old parent failed `test_care_migration` on its one-head check, along with four other migration tests.
+
+T06 covers standalone water only. Keep the batch, correction, product and deletion cases in their owning tickets.
 
 ## Risks
 
