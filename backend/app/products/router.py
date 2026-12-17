@@ -17,13 +17,16 @@ from app.products.schemas import (
     IntervalFrequency,
     LabelDirection,
     Npk,
+    PhysicalForm,
     ProductCreate,
     ProductRead,
+    ProductRole,
+    ProductType,
 )
 
 
 # The write API still takes the combined type until T05.
-ROLE_AND_FORM = {
+ROLE_AND_FORM: dict[ProductType, tuple[ProductRole, PhysicalForm | None]] = {
     "liquid_fertilizer": ("fertilizer", "liquid"),
     "soluble_powder": ("fertilizer", "soluble_powder"),
     "additive": ("supplement", None),
