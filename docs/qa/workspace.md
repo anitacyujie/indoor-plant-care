@@ -139,6 +139,15 @@ Targeted mutations of the API slice on 2026-12-16:
 - Q1 caught `PUT` creating a new formulation. PRD-44 caught unknown forms sorted first and the form left out of the sort. PRD-03 caught `additive` written as `liquid`.
 - An unknown form beside a known one still gets past a direct database write and two concurrent API requests; a single grower does not send those, and ADR 0006 accepts it.
 
+**Owner-approved review follow-up, 2026-12-17.** Code review at `ab96368` (Standards and Spec) found two data-loss paths reachable through direct writes; each case below was approved before it was written.
+
+| Rule and test | Technique and expected result |
+|---|---|
+| Q3, PRD-46 · A::`test_replace_with_several_formulations_returns_409_and_keeps_them` | State. Insert a second formulation with one direction directly. `PUT` returns 409 naming several formulations, and both formulations read back unchanged. Before the fix it rewrote the first and deleted the second's directions. The direction delete now names the one formulation. |
+| W11, Q2 · M::`test_downgrade_refuses_unrestorable_data` (extended) | Decision table. A product without formulation (the copy's join dropped it silently) and a fertilizer formulation without NPK (it failed partway on `fertilizer_has_npk`, leaving `products_old`) are refused up front, changing nothing. |
+
+Mutations of the review fixes on 2026-12-17: the tests caught `PUT` without the refusal, a refusal only from three formulations, a refusal of every product, each new downgrade check disabled and the NPK check applied to supplements too (caught by the round trip, whose fixture has a supplement without NPK). Not fixed, by decision: commit history (the QA traces of the storage and read-shape slices landed with the API slice), the restored copy's `owner_sessions` compared after sign-in, and ASCII-only case folding ([idea](../ideas.md#case-insensitive-names-beyond-ascii)).
+
 ## Risks
 
 - High (R1, R4, R5, R10, R12). Missing or misassigned history after retries, corrections or migration. Compare complete fixtures and unrelated records.

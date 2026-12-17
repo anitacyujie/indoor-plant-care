@@ -211,6 +211,12 @@ def upgrade() -> None:
 UNRESTORABLE = [
     ("SELECT product_id FROM product_formulations GROUP BY product_id HAVING count(*) > 1",
      "has more than one formulation"),
+    # The copy joins each product to its formulation, so one without would be dropped.
+    ("SELECT id FROM products WHERE id NOT IN (SELECT product_id FROM product_formulations)",
+     "has no formulation"),
+    ("SELECT p.id FROM products p JOIN product_formulations f ON f.product_id = p.id"
+     " WHERE p.role = 'fertilizer' AND f.npk_n IS NULL",
+     "is a fertilizer without NPK"),
     # IS NOT NULL: NULL IN (...) is NULL, and NOT NULL selects nothing.
     ("SELECT id FROM products WHERE NOT ("
      "(role = 'supplement' AND physical_form IS NULL)"

@@ -343,8 +343,12 @@ HEAD_TABLES = ["products", "product_formulations", "product_label_directions", *
           " VALUES (9, 'verdant labs', 'FOLIAGE BALANCE', 'fertilizer', 'soluble_powder', '', '2026-12-01 08:00:00')",
           "INSERT INTO product_formulations (product_id, npk_n, npk_p, npk_k, npk_basis)"
           " VALUES (9, 2000, 2000, 2000, 'oxide')"], "more than one form"),
+        (["DELETE FROM product_formulations WHERE product_id = 7"], "no formulation"),
+        (["UPDATE product_formulations SET npk_n = NULL, npk_p = NULL, npk_k = NULL, npk_basis = NULL"
+          " WHERE product_id = 7"], "fertilizer without NPK"),
     ],
-    ids=["second-formulation", "granules", "liquid-supplement", "fertilizer-without-form", "two-forms"],
+    ids=["second-formulation", "granules", "liquid-supplement", "fertilizer-without-form", "two-forms",
+         "no-formulation", "fertilizer-without-npk"],
 )
 def test_downgrade_refuses_unrestorable_data(engine, alembic_config, statements, cause):
     build_legacy_catalogue(engine, alembic_config)
