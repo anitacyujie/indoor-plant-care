@@ -299,3 +299,66 @@ def test_upgrade_and_restore(engine, alembic_config, private_client, provider, t
         assert read_catalogue(private_client, provider, restored) == upgraded
     finally:
         restored.dispose()
+
+
+ALL_LEGACY_TABLES = ["products", "product_label_directions", *UNRELATED_TABLES]
+
+
+def test_downgrade_restores_original_rows(engine, alembic_config, tmp_path, monkeypatch):
+    build_legacy_catalogue(engine, alembic_config)
+    before = snapshot(engine, ALL_LEGACY_TABLES)
+
+    command.upgrade(alembic_config, "head")
+    command.downgrade(alembic_config, BEFORE_FORMULATIONS)
+
+    assert snapshot(engine, ALL_LEGACY_TABLES) == before
+    assert "product_formulations" not in inspect(engine).get_table_names()
+
+    # The schema too: the same CHECKs and indexes as a database that never
+    # left that revision.
+    url = f"sqlite:///{tmp_path / 'untouched.db'}"
+    monkeypatch.setattr(database, "DATABASE_URL", url)
+    untouched = create_db_engine(url)
+    try:
+        command.upgrade(alembic_config, BEFORE_FORMULATIONS)
+        assert checks_and_indexes(engine) == checks_and_indexes(untouched)
+    finally:
+        untouched.dispose()
+
+
+HEAD_TABLES = ["products", "product_formulations", "product_label_directions", *UNRELATED_TABLES]
+
+
+@pytest.mark.parametrize(
+    "statements, cause",
+    [
+        (["INSERT INTO product_formulations (product_id) VALUES (2)"], "more than one formulation"),
+        (["INSERT INTO products (id, brand, name, role, physical_form, notes, created_at)"
+          " VALUES (9, 'Granite Gardens', 'Slow Feed', 'fertilizer', 'granules', '', '2026-12-01 08:00:00')",
+          "INSERT INTO product_formulations (product_id, npk_n, npk_p, npk_k, npk_basis)"
+          " VALUES (9, 1400, 1400, 1400, 'oxide')"], "no legacy type"),
+        (["UPDATE products SET physical_form = 'liquid' WHERE id = 3"], "no legacy type"),
+        (["UPDATE products SET physical_form = NULL WHERE id = 7"], "no legacy type"),
+        (["INSERT INTO products (id, brand, name, role, physical_form, notes, created_at)"
+          " VALUES (9, 'verdant labs', 'FOLIAGE BALANCE', 'fertilizer', 'soluble_powder', '', '2026-12-01 08:00:00')",
+          "INSERT INTO product_formulations (product_id, npk_n, npk_p, npk_k, npk_basis)"
+          " VALUES (9, 2000, 2000, 2000, 'oxide')"], "more than one form"),
+    ],
+    ids=["second-formulation", "granules", "liquid-supplement", "fertilizer-without-form", "two-forms"],
+)
+def test_downgrade_refuses_unrestorable_data(engine, alembic_config, statements, cause):
+    build_legacy_catalogue(engine, alembic_config)
+    command.upgrade(alembic_config, "head")
+    with engine.begin() as connection:
+        for statement in statements:
+            connection.execute(text(statement))
+    before = snapshot(engine, HEAD_TABLES)
+    schema = checks_and_indexes(engine)
+
+    with pytest.raises(Exception, match=cause):
+        command.downgrade(alembic_config, BEFORE_FORMULATIONS)
+
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "da20c71e45fc"
+    assert snapshot(engine, HEAD_TABLES) == before
+    assert checks_and_indexes(engine) == schema

@@ -10,7 +10,10 @@ dropped only after everything is copied, children first: with foreign keys
 on, dropping a parent table deletes its children through ON DELETE CASCADE.
 Renaming a table updates the foreign keys that refer to it. pysqlite opens
 its transaction at the first INSERT and keeps the DDL after it inside, so a
-failure once the copies start rolls everything back.
+failure once the copies start rolls everything back, except the empty table
+created just before; drop it before trying again.
+
+Downgrade refuses, before changing anything, data the old tables cannot hold.
 
 Revision ID: da20c71e45fc
 Revises: f757cc6cc581
@@ -204,8 +207,35 @@ def upgrade() -> None:
     )
 
 
+# Data the old tables cannot hold, each with the reason to refuse.
+UNRESTORABLE = [
+    ("SELECT product_id FROM product_formulations GROUP BY product_id HAVING count(*) > 1",
+     "has more than one formulation"),
+    # IS NOT NULL: NULL IN (...) is NULL, and NOT NULL selects nothing.
+    ("SELECT id FROM products WHERE NOT ("
+     "(role = 'supplement' AND physical_form IS NULL)"
+     " OR (role = 'fertilizer' AND physical_form IS NOT NULL"
+     " AND physical_form IN ('liquid', 'soluble_powder')))",
+     "has a role and form with no legacy type"),
+    ("SELECT min(id) FROM products GROUP BY lower(brand), lower(name) HAVING count(*) > 1",
+     "shares its brand and name with a product in more than one form"),
+]
+
+
+def refuse_unrestorable_data() -> None:
+    connection = op.get_bind()
+    for query, reason in UNRESTORABLE:
+        ids = connection.exec_driver_sql(query).scalars().all()
+        if ids:
+            raise RuntimeError(
+                f"Cannot downgrade: product {', '.join(map(str, ids))} {reason}."
+                " Nothing was changed."
+            )
+
+
 def downgrade() -> None:
     """Downgrade schema."""
+    refuse_unrestorable_data()
     op.execute(OLD_PRODUCTS)
     op.execute(
         "INSERT INTO products_old"

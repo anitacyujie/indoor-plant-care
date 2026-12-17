@@ -137,6 +137,8 @@ The write API still takes the combined `type` until T05: `liquid_fertilizer` is 
 
 CHECK constraints: basis from its list; the four NPK columns all set or all empty; each value 0-10000 hundredths.
 
+Downgrading to the tables without formulations refuses, before changing anything, data they cannot hold: several formulations for one product, a role and form with no combined `type` (granules, a supplement with a form, a fertilizer without one), or one brand and name in two forms.
+
 **`product_label_directions`**: one row per direction, linked to its formulation.
 
 | Column | Notes |

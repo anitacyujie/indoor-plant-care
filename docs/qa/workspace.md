@@ -126,6 +126,12 @@ Targeted mutations of the read-shape slice on 2026-12-16:
 - PRD-42 caught formulations read newest first and a form never read.
 - W28 caught the catalogue page still reading `type` and printing an unknown form.
 
+Targeted mutations of the downgrade slice on 2026-12-16:
+
+- W11 refusals caught each of the three checks disabled, the `IS NOT NULL` guard removed from the form check (which first hid a fertilizer without form) and a refusal run after the first change.
+- W11 round trip caught liquid and powder swapped, regenerated direction IDs, changed NPK, the brand and name index left out and a weaker CHECK restored.
+- `test_downgrade_restores_original_rows` passed when first written, because the restore already served `test_downgrade_removes_all_tables`; the mutations above show it fails when the restore breaks. A failure after the copies start rolls back every change but leaves the empty table created just before (checked by hand on 2026-12-16), so the refusals run before anything is created.
+
 ## Risks
 
 - High (R1, R4, R5, R10, R12). Missing or misassigned history after retries, corrections or migration. Compare complete fixtures and unrelated records.
