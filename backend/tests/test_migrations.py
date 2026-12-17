@@ -97,7 +97,10 @@ def test_downgrade_removes_all_tables(engine, alembic_config):
     assert inspect(engine).get_table_names() == ["alembic_version"]
 
 
-def test_care_migration(engine, alembic_config):
+@pytest.mark.parametrize(("op", "pot", "version"), [
+    ("r", 7, 0), ("r", 8, 0), ("missing", 7, 0), ("second", 7, -1),
+], ids=["duplicate-target", "missing-pot", "missing-operation", "negative-version"])
+def test_care_migration(engine, alembic_config, op, pot, version):
     from alembic.script import ScriptDirectory
     from sqlalchemy.exc import IntegrityError
 
@@ -114,14 +117,14 @@ def test_care_migration(engine, alembic_config):
         assert db.scalar(text("SELECT count(*) FROM care_events")) == 0
         operation = text("INSERT INTO care_operations (request_id,entered_at) VALUES ('r','2026-01-02')")
         event = text("INSERT INTO care_events (operation_id,pot_id,occurred_at,expected_version) "
-                     "VALUES (:op,:pot,'2026-01-02',0)")
+                     "VALUES (:op,:pot,'2026-01-02',:version)")
         db.execute(operation)
         with pytest.raises(IntegrityError):
             db.execute(operation)
-        db.execute(event, dict(op="r", pot=7))
-        for op, pot in [("r", 7), ("r", 8), ("missing", 7)]:
-            with pytest.raises(IntegrityError):
-                db.execute(event, dict(op=op, pot=pot))
+        db.execute(event, dict(op="r", pot=7, version=0))
+        db.execute(text("INSERT INTO care_operations (request_id,entered_at) VALUES ('second','2026-01-02')"))
+        with pytest.raises(IntegrityError):
+            db.execute(event, dict(op=op, pot=pot, version=version))
     command.downgrade(alembic_config, "f757cc6cc581")
     with engine.connect() as db:
         assert db.execute(text("SELECT * FROM pots")).all() == original

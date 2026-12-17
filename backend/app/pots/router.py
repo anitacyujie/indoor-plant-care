@@ -34,9 +34,7 @@ def replay(session: SessionDep, earlier_creation: PotCreation, sent_fingerprint:
     """The pots an earlier request created, if it sent the same names."""
     if earlier_creation.fingerprint != sent_fingerprint:
         raise HTTPException(status.HTTP_409_CONFLICT, "Request ID already used for other names")
-    rows = session.execute(select(Pot, care.last_watered())
-                           .where(Pot.request_id == earlier_creation.request_id).order_by(Pot.id))
-    return [to_read(pot, watered) for pot, watered in rows]
+    return summaries(session, Pot.request_id == earlier_creation.request_id)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -62,11 +60,15 @@ def create_pots(data: PotsCreate, session: SessionDep) -> list[PotRead]:
     return [to_read(pot) for pot in pots]
 
 
+def summaries(session: SessionDep, *filters) -> list[PotRead]:
+    rows = session.execute(select(Pot, care.last_watered()).where(*filters).order_by(Pot.id))
+    return [to_read(pot, watered) for pot, watered in rows]
+
+
 @router.get("")
 def list_pots(session: SessionDep) -> list[PotRead]:
     # Creation order: a pasted list keeps the order the grower walks in.
-    rows = session.execute(select(Pot, care.last_watered()).order_by(Pot.id))
-    return [to_read(pot, watered) for pot, watered in rows]
+    return summaries(session)
 
 
 @router.post("/{pot_id}/water", status_code=201)
@@ -78,8 +80,8 @@ def water(pot_id: int, data: care.Water, session: SessionDep) -> care.EventRead:
 
 
 def summary(session: SessionDep, pot_id: int) -> PotRead:
-    pot, watered = session.execute(select(Pot, care.last_watered()).where(Pot.id == pot_id)).one()
-    return to_read(pot, watered)
+    current, = summaries(session, Pot.id == pot_id)
+    return current
 
 
 @router.post("/{pot_id}/undo/{operation_id}")

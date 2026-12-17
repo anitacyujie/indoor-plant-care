@@ -104,7 +104,14 @@ Owner-approved on 2026-12-17. Covers [T06](https://github.com/anitacyujie/indoor
 - W07/W24 caught removing owner enforcement (the protected router passed on first run). W35 caught removing the operation and pot uniqueness constraint.
 - Ran the mobile journey against loopback Uvicorn with synthetic Access and migrated SQLite. Reload showed the watering and then Unknown after confirmed undo. Live Access remains outside this fixture.
 
- T06 covers standalone water only. Keep the batch, correction, product and deletion cases in their owning tickets.
+Review follow-up, 2026-12-17 (same seams and rules):
+
+- W07/W26, `test_water_replay` and `test_water_invalid`: parameterize conflicting content and missing or malformed UUIDs. Reject a naive occurrence, negative or string version, or dose. W35, `test_care_migration`: isolate bad references, duplicate targets and negative versions with readable IDs.
+- W09, `test_mobile_water`: a late history reply cannot overwrite a reopened detail. W09, `test_water_timeout`: denial on retry cannot resolve a lost first reply. W34, `test_water_history_undo`: reversing an older entry preserves the newer shortcut. W26, `test_water_calendar`: a page left open across midnight refreshes the relative dates.
+
+**Review mutation results, 2026-12-17** — All 12 additional mutants were caught. W07/W26 detected a default string key, naive time, negative version, coerced string version and ignored dose. W35 detected relaxing the version CHECK and removing each foreign key independently. W09 caught discarding an ambiguous write after a denied retry and accepting an old response after reopening history. W34 caught clearing the newer shortcut on an unrelated undo. W26 caught removing the open-page calendar check.
+
+T06 covers standalone water only. Keep the batch, correction, product and deletion cases in their owning tickets.
 
 ## Risks
 

@@ -478,6 +478,13 @@ def test_water_calendar(private_client, provider, monkeypatch):
             expect(tile).to_contain_text("Today")
             tile.click()
             expect(dialog).to_contain_text("15:59")
+            page.keyboard.press("Escape")
+            page.clock.install(time="2026-03-09T14:58:00Z")
+            page.clock.pause_at("2026-03-09T14:59:00Z")
+            page.reload()
+            expect(tile).to_contain_text("Today")
+            page.clock.fast_forward(120000)
+            expect(tile).to_contain_text("Yesterday", timeout=800)
             browser.close()
 
 
@@ -522,8 +529,12 @@ def test_mobile_water(client, provider):
     make_pots(client, 30)
     held = []
     posts = []
+    old_history = []
 
     def handle(route, path, forward):
+        if path == "/pots/21/history" and not old_history:
+            old_history.append((route, forward(route)))
+            return True
         if path == "/pots" and route.request.method == "GET" and "cookie" in route.request.all_headers():
             rows = client.get("/pots").json()
             rows[20].update(last_fed_at="2026-06-29T12:00:00Z", last_supplemented_at="2026-06-27T12:00:00Z")
@@ -561,6 +572,14 @@ def test_mobile_water(client, provider):
         expect(a).to_contain_text("Water: Today")
         assert posts == ["/pots/21/water", "/pots/22/water"]
         assert page.evaluate("scrollY") == before > 0
+        a.click()
+        history = page.locator("#history")
+        expect(history).to_contain_text("Plain water")
+        old, empty = old_history[0]
+        with page.expect_event("requestfinished", predicate=lambda r: r == old.request):
+            old.fulfill(**empty)
+        page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+        expect(history).to_contain_text("Plain water", timeout=500)
         assert pot_names(page) == [f"Fern {i}" for i in range(30)]
         page.reload()
         for label in ["Water: Today", "Feed: Yesterday", "Supplement: 3 days ago"]:
@@ -575,8 +594,11 @@ def test_water_timeout(client, provider):
     def handle(route, path, forward):
         if path.endswith("/water"):
             sent.append((path, route.request.post_data))
-            if len(sent) in (1, 3, 5):
-                if len(sent) != 3:
+            if len(sent) == 2:
+                route.fulfill(status=401, json={"detail": "Sign in required"})
+                return True
+            if len(sent) in (1, 4, 6):
+                if len(sent) != 4:
                     forward(route)
                 route.abort()
                 return True
@@ -589,7 +611,13 @@ def test_water_timeout(client, provider):
             drop = row.get_by_role("button", name="Water", exact=True)
             drop.tap()
             expect(row).to_contain_text("Pending confirmation")
-            assert len(sent) == 2 * i + 1
+            assert len(sent) == [1, 4, 6][i]
+            if i == 0:
+                with page.expect_response("**/1/water"):
+                    drop.tap()
+                expect(drop).to_be_enabled()
+                expect(row).to_contain_text("Pending confirmation")
+                assert sent[0] == sent[1]
             if i < 2:
                 drop.tap()
                 expect(row).to_contain_text("Saved")
@@ -599,7 +627,7 @@ def test_water_timeout(client, provider):
                 page.reload()
                 expect(row).to_contain_text("Today")
                 expect(row).not_to_contain_text("Pending")
-                assert len(sent) == 5
+                assert len(sent) == 6
             assert len(client.get(f"/pots/{i+1}/history").json()) == 1
         browser.close()
 
@@ -668,10 +696,13 @@ def test_water_shortcut(client, provider):
 def test_water_history_undo(client, provider):
     make_pots(client)
     seed_water(client, 1, 0, "2024-01-01T16:00:00Z")
-    latest = seed_water(client, 1, 1, "2026-06-30T12:00:00Z")
+    # Keep the second save within its shortcut window.
     with sync_playwright() as pw:
         browser, page = open_mobile(pw, signed_in_gateway(provider))
         page.clock.set_fixed_time("2026-06-30T18:00:00Z")
+        page.get_by_label("Water").click()
+        expect(page.locator(".pot-row")).to_contain_text("Saved")
+        latest = client.get("/pots/1/history").json()[0]
         page.locator(".pot").click()
         history = page.locator("#history")
         earlier = history.get_by_text("Show earlier history", exact=False)
@@ -696,6 +727,7 @@ def test_water_history_undo(client, provider):
         expect(menus).to_have_count(1)
         expect(earlier).to_have_count(0)
         assert client.get("/pots/1/history").json() == [latest]
+        expect(page.locator(".pot-row")).to_contain_text("Saved", timeout=500)
         menus.first.click()
         undo.first.click()
         expect(history).to_contain_text("No care yet")

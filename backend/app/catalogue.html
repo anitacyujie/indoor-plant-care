@@ -262,12 +262,16 @@ function rejected(error) {
   return [400, 401, 403, 404, 409, 422].includes(error.status) && error.detail?.detail;
 }
 
+function applySummary(pot, current) {
+  Object.assign(pot, current);
+  renderDates(pot, pot.tile);
+}
+
 async function refreshAfterReplay(pot) {
   try {
     const current = (await request("/pots")).find(row => row.id === pot.id);
     if (current && current.version >= pot.version) {
-      Object.assign(pot, current);
-      renderDates(pot, pot.tile);
+      applySummary(pot, current);
     }
   } catch {
     // The save is confirmed. A stale version will be checked on the next write.
@@ -280,24 +284,25 @@ function waterControl(pot) {
   drop.setAttribute("aria-label", "Water");
   controls.append(note, drop);
   const shortcut = el("button", "Undo");
-  let attempt, timer;
+  let attempt, timer, shortcutId;
   function restore() {
+    shortcutId = null;
     clearTimeout(timer);
     note.textContent = "";
     controls.replaceChildren(note, drop);
   }
   pot.undo = async operation => {
-    restore();
+    if (operation === shortcutId) restore();
     pot.tile.disabled = drop.disabled = true;
     try {
       const current = await request("/pots/" + pot.id + "/undo/" + operation, "POST", {});
       if (current?.id !== pot.id) throw new Error();
-      Object.assign(pot, current);
-      renderDates(pot, pot.tile);
+      applySummary(pot, current);
       return true;
     } catch (error) {
-      note.textContent = rejected(error) ? "Undo failed" : "Refresh and check history";
-      if (selected === pot) byId("history").textContent = note.textContent;
+      const message = rejected(error) ? "Undo failed" : "Refresh and check history";
+      if (!shortcutId && !attempt) note.textContent = message;
+      if (selected === pot) byId("history").textContent = message;
       return false;
     } finally {
       pot.tile.disabled = drop.disabled = false;
@@ -317,22 +322,21 @@ function waterControl(pot) {
       }
       renderDates(pot, pot.tile);
       note.textContent = "Saved";
+      shortcutId = event.operation_id;
       shortcut.onclick = () => pot.undo(event.operation_id);
       controls.replaceChildren(note, shortcut);
       timer = setTimeout(restore, 5000);
       // A replay returns the original event even if another client has since changed this pot.
       if (retrying) refreshAfterReplay(pot);
     } catch (error) {
-      if (!rejected(error)) {
+      // A denied retry says nothing about whether the first request committed.
+      if (!rejected(error) || (retrying && [401, 403].includes(error.status))) {
         note.textContent = "Pending confirmation";
         return;
       }
       attempt = null;
       const current = error.detail.detail.current;
-      if (current) {
-        Object.assign(pot, current);
-        renderDates(pot, pot.tile);
-      }
+      if (current) applySummary(pot, current);
       note.textContent = current ? "Not saved. Pot changed." : "Not saved";
     } finally {
       pot.tile.disabled = drop.disabled = false;
@@ -362,10 +366,21 @@ function renderDates(pot, tile) {
   if (selected === pot) detail.querySelectorAll("dd").forEach((dd, i) => dd.textContent = dates[i]);
 }
 
-let selected = null;
+let selected = null, detailRequest = 0;
+let displayedDay;
+function checkCalendar() {
+  if (!pots.length) return;
+  const today = localDay(pots[0]);
+  if (today === displayedDay) return;
+  displayedDay = today;
+  for (const pot of pots) renderDates(pot, pot.tile);
+}
+document.addEventListener("visibilitychange", checkCalendar);
+setInterval(checkCalendar, 30000);
 detail.onclose = () => { selected = null; };
 
 async function openDetail(pot) {
+  const ticket = ++detailRequest;
   selected = pot;
   byId("detail-title").textContent = pot.name;
   renderDates(pot, pot.tile);
@@ -374,10 +389,10 @@ async function openDetail(pot) {
   detail.showModal();
   try {
     const events = await request("/pots/" + pot.id + "/history");
-    if (selected !== pot) return;
+    if (selected !== pot || ticket !== detailRequest) return;
     renderHistory(pot, events);
   } catch {
-    if (selected === pot) history.textContent = "Could not load history. Reopen to try again.";
+    if (selected === pot && ticket === detailRequest) history.textContent = "Could not load history. Reopen to try again.";
   }
 }
 

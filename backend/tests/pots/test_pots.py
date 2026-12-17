@@ -222,7 +222,10 @@ def test_water_target(restartable):
     assert client.get("/pots").json() == [first, second | dict(version=2, last_watered_at="2026-06-01T13:00:00Z")]
 
 
-def test_water_replay(restartable):
+@pytest.mark.parametrize(("target", "changes"), [
+    (2, {}), (1, dict(version=2)), (1, dict(occurred_at="2026-06-02T12:00:00Z")),
+], ids=["target", "version", "time"])
+def test_water_replay(restartable, target, changes):
     from concurrent.futures import ThreadPoolExecutor
 
     client, _, _ = restartable
@@ -235,11 +238,21 @@ def test_water_replay(restartable):
     assert client.get("/pots/1/history").json() == [replies[0].json()]
     assert client.post("/pots/1/water", json=water(1)).status_code == 201
     assert client.post("/pots/1/water", json=body).json() == replies[0].json()
-    for target, changes in [(2, {}), (1, dict(version=2)), (1, dict(occurred_at="2026-06-02T12:00:00Z"))]:
-        assert client.post(f"/pots/{target}/water", json=body | changes).status_code == 409
-    for key in [{}, {"request_id": "bad"}]:
-        assert client.post("/pots/1/water", json=dict(version=2, occurred_at=body["occurred_at"]) | key).status_code == 422
+    assert client.post(f"/pots/{target}/water", json=body | changes).status_code == 409
     assert [p["version"] for p in client.get("/pots").json()] == [2, 0]
+
+
+@pytest.mark.parametrize("changes", [
+    {"request_id": None}, {"request_id": "bad"}, {"occurred_at": "2026-06-01T12:00:00"},
+    {"version": -1}, {"version": "0"}, {"dose": 1},
+], ids=["missing-key", "bad-key", "naive-time", "negative-version", "string-version", "dose"])
+def test_water_invalid(client, changes):
+    create(client, ["Fern"])
+    body = water() | changes
+    if body["request_id"] is None:
+        del body["request_id"]
+    assert client.post("/pots/1/water", json=body).status_code == 422
+    assert client.get("/pots/1/history").json() == []
 
 
 def test_stale_water(restartable):
