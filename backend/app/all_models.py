@@ -8,3 +8,4 @@ import app.access  # noqa: F401
 import app.growing_media.models  # noqa: F401
 import app.pots.models  # noqa: F401
 import app.products.models  # noqa: F401
+import app.care.models  # noqa: F401

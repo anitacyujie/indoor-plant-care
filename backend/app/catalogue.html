@@ -26,10 +26,17 @@
   section + section .row::before { background: #b4774e; border-radius: 50%; height: .75rem }
   .head { display: flex; align-items: center; justify-content: space-between; gap: .8rem }
   .head button { min-height: 40px; padding: .4rem 1rem }
-  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem }
+  .pot-row { display: grid; grid-template-columns: minmax(0, 1fr) 5rem; align-items: center;
+             background: white; border-radius: 1rem; padding-right: .6rem }
+  .pot-row aside { text-align: center; font-size: .8rem; overflow-wrap: anywhere }
+  .pot-row aside button { width: 100%; padding: .5rem; font-size: 1rem }
+  .pot span { min-height: 4.5em }
+  .pot-row aside [role=status] { line-height: 1.2 }
   .pot { display: flex; flex-direction: column; align-items: flex-start; gap: .2rem; text-align: left;
          background: white; color: inherit; font-weight: 400; overflow-wrap: anywhere }
   .pot span, dd { color: #53675c; font-size: .9rem }
+  summary { cursor: pointer; padding: .75rem 0; border-bottom: 1px solid #ced9cc }
   dialog { width: min(94vw, 30rem); border: 0; border-radius: 1.25rem; padding: 1.25rem; color: inherit; background: #f6f6ef }
   dialog::backdrop { background: #0b241d80 }
   dialog h2 { margin-top: 0 }
@@ -87,6 +94,7 @@
     <dt>Last fed</dt><dd>Unknown</dd>
     <dt>Last supplement</dt><dd>Unknown</dd>
   </dl>
+  <div id="history"></div>
   <div class="actions"><button type="button" class="secondary" id="close-detail">Close</button></div>
 </dialog>
 <script>
@@ -127,6 +135,7 @@ function group(title, rows, describe) {
 async function request(path, method = "GET", body) {
   const options = {method, cache: "no-store", redirect: "error"};
   if (body !== undefined) Object.assign(options, {headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  if (path.endsWith("/water") || path.includes("/undo/")) options.signal = AbortSignal.timeout(15000);
   const result = await fetch(path, options);
   if (!result.ok) throw {status: result.status, detail: await result.json().catch(() => null)};
   if (method === "GET" || body !== undefined) return result.json();
@@ -233,18 +242,178 @@ function renderPots() {
   if (!pots.length) return section.append(el("p", "No pots yet. Add them one by one or paste a list."));
   const grid = el("div", undefined, "grid");
   for (const pot of pots) {
+    if (pot.row) {
+      grid.append(pot.row);
+      continue;
+    }
     const tile = el("button", undefined, "pot");
     tile.type = "button";
-    tile.append(el("strong", pot.name), el("span", "Last watered: Unknown"));
+    tile.append(el("strong", pot.name), el("span"));
+    pot.tile = tile;
+    renderDates(pot, tile);
     tile.onclick = () => openDetail(pot);
-    grid.append(tile);
+    pot.row = el("div", undefined, "pot-row");
+    pot.row.append(tile, waterControl(pot));
+    grid.append(pot.row);
   }
   section.append(grid);
 }
-// Closing a modal dialog returns focus to the tile, so the list keeps its place.
-function openDetail(pot) {
+function rejected(error) {
+  return [400, 401, 403, 404, 409, 422].includes(error.status) && error.detail?.detail;
+}
+
+async function refreshAfterReplay(pot) {
+  try {
+    const current = (await request("/pots")).find(row => row.id === pot.id);
+    if (current && current.version >= pot.version) {
+      Object.assign(pot, current);
+      renderDates(pot, pot.tile);
+    }
+  } catch {
+    // The save is confirmed. A stale version will be checked on the next write.
+  }
+}
+
+function waterControl(pot) {
+  const controls = el("aside"), note = el("div"), drop = el("button", "💧");
+  note.setAttribute("role", "status");
+  drop.setAttribute("aria-label", "Water");
+  controls.append(note, drop);
+  const shortcut = el("button", "Undo");
+  let attempt, timer;
+  function restore() {
+    clearTimeout(timer);
+    note.textContent = "";
+    controls.replaceChildren(note, drop);
+  }
+  pot.undo = async operation => {
+    restore();
+    pot.tile.disabled = drop.disabled = true;
+    try {
+      const current = await request("/pots/" + pot.id + "/undo/" + operation, "POST", {});
+      if (current?.id !== pot.id) throw new Error();
+      Object.assign(pot, current);
+      renderDates(pot, pot.tile);
+      return true;
+    } catch (error) {
+      note.textContent = rejected(error) ? "Undo failed" : "Refresh and check history";
+      if (selected === pot) byId("history").textContent = note.textContent;
+      return false;
+    } finally {
+      pot.tile.disabled = drop.disabled = false;
+    }
+  };
+  drop.onclick = async () => {
+    pot.tile.disabled = drop.disabled = true;
+    const retrying = Boolean(attempt);
+    attempt ??= {request_id: newRequestId(), version: pot.version, occurred_at: new Date().toISOString()};
+    try {
+      const event = await request("/pots/" + pot.id + "/water", "POST", attempt);
+      if (event?.operation_id !== attempt.request_id || event.pot_id !== pot.id) throw new Error();
+      attempt = null;
+      pot.version++;
+      if (!pot.last_watered_at || Date.parse(event.occurred_at) > Date.parse(pot.last_watered_at)) {
+        pot.last_watered_at = event.occurred_at;
+      }
+      renderDates(pot, pot.tile);
+      note.textContent = "Saved";
+      shortcut.onclick = () => pot.undo(event.operation_id);
+      controls.replaceChildren(note, shortcut);
+      timer = setTimeout(restore, 5000);
+      // A replay returns the original event even if another client has since changed this pot.
+      if (retrying) refreshAfterReplay(pot);
+    } catch (error) {
+      if (!rejected(error)) {
+        note.textContent = "Pending confirmation";
+        return;
+      }
+      attempt = null;
+      const current = error.detail.detail.current;
+      if (current) {
+        Object.assign(pot, current);
+        renderDates(pot, pot.tile);
+      }
+      note.textContent = current ? "Not saved. Pot changed." : "Not saved";
+    } finally {
+      pot.tile.disabled = drop.disabled = false;
+    }
+  };
+  return controls;
+}
+
+function localDay(pot, instant = Date.now()) {
+  return new Date(instant).toLocaleDateString("sv-SE", {timeZone: pot.timezone});
+}
+
+// Subtract calendar dates, so a 23 or 25 hour day still counts once.
+function dayNumber(day) {
+  return Date.parse(day) / 86400000;
+}
+
+function renderDates(pot, tile) {
+  const today = dayNumber(localDay(pot));
+  const dates = [pot.last_watered_at, pot.last_fed_at, pot.last_supplemented_at].map(value => {
+    if (!value) return "Unknown";
+    const days = today - dayNumber(localDay(pot, value));
+    if (days < 0) return localDay(pot, value);
+    return days === 0 ? "Today" : days === 1 ? "Yesterday" : days + " days ago";
+  });
+  tile.querySelector("span").textContent = "Water: " + dates[0] + " · Feed: " + dates[1] + " · Supplement: " + dates[2];
+  if (selected === pot) detail.querySelectorAll("dd").forEach((dd, i) => dd.textContent = dates[i]);
+}
+
+let selected = null;
+detail.onclose = () => { selected = null; };
+
+async function openDetail(pot) {
+  selected = pot;
   byId("detail-title").textContent = pot.name;
+  renderDates(pot, pot.tile);
+  const history = byId("history");
+  history.textContent = "Loading…";
   detail.showModal();
+  try {
+    const events = await request("/pots/" + pot.id + "/history");
+    if (selected !== pot) return;
+    renderHistory(pot, events);
+  } catch {
+    if (selected === pot) history.textContent = "Could not load history. Reopen to try again.";
+  }
+}
+
+function renderHistory(pot, events, start = dayNumber(localDay(pot)) - 29) {
+  const history = byId("history");
+  history.replaceChildren();
+  if (!events.length) return history.append(el("p", "No care yet"));
+  let previous;
+  for (const [i, event] of events.entries()) {
+    const day = localDay(pot, event.occurred_at);
+    if (dayNumber(day) < start) {
+      const earlier = el("button", "Show earlier history (" + (events.length - i) + ")");
+      earlier.onclick = () => renderHistory(pot, events, dayNumber(day) - 29);
+      history.append(earlier);
+      break;
+    }
+    if (day !== previous) history.append(el("h3", day));
+    previous = day;
+    const time = new Date(event.occurred_at).toLocaleTimeString("en-US", {
+      timeZone: pot.timezone, hourCycle: "h23", hour: "2-digit", minute: "2-digit", timeZoneName: "short"
+    });
+    const menu = el("details");
+    const undo = el("button", "Undo");
+    undo.onclick = async () => {
+      if (!confirm("Undo this watering on " + day + " at " + time + "?")) return;
+      if (pot.tile.disabled || !await pot.undo(event.operation_id)) return;
+      if (selected === pot) renderHistory(pot, events.filter(item => item !== event), start);
+    };
+    menu.append(el("summary", time + " · Plain water"), undo);
+    history.append(menu);
+  }
+  if (start < dayNumber(localDay(pot)) - 29) {
+    const collapse = el("button", "Collapse", "secondary");
+    collapse.onclick = () => renderHistory(pot, events);
+    history.append(collapse);
+  }
 }
 byId("close-detail").onclick = () => detail.close();
 

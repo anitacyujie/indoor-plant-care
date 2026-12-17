@@ -154,9 +154,41 @@ Learn about [pot](learn.md#pot).
 GET /pots - 200 list[PotRead]
 ```
 
-Takes no arguments. Returns every pot in creation order with `last_watered_at`, `last_fed_at` and `last_supplemented_at`. These dates are null until care can be recorded.
+Takes no arguments. Returns every pot in creation order with `last_watered_at`, `last_fed_at` and `last_supplemented_at`. Dates with no effective event are null. Each row includes a care version (initially zero) and the workspace time zone.
 
 Learn about [pot](learn.md#pot).
+
+## POST /pots/{pot_id}/water
+
+```contract
+POST /pots/{pot_id}/water path:pot_id:integer:required Water:required 201 EventRead
+```
+
+Send a UUID `request_id`, the [pot](learn.md#pot) version as `version` and an offset-aware `occurred_at`. A matching retry returns the original event. Changed content returns 409. A stale new submission returns 409 with the latest row in `detail.current`. Refresh the row before a new tap.
+
+## GET /pots/{pot_id}/history
+
+```contract
+GET /pots/{pot_id}/history path:pot_id:integer:required - 200 list[EventRead]
+```
+
+Lists effective events for one [pot](learn.md#pot) by descending occurrence then descending event ID. Each entry contains `id`, `operation_id`, `pot_id`, `occurred_at` and `entered_at`. Times use UTC.
+
+## POST /pots/{pot_id}/undo/{operation_id}
+
+```contract
+POST /pots/{pot_id}/undo/{operation_id} path:operation_id:string:required path:pot_id:integer:required - 200 PotRead
+```
+
+Reverse a standalone watering and return the updated [pot](learn.md#pot). A repeated undo leaves the version unchanged. A missing or mismatched operation returns 404.
+
+## WORKSPACE_TIMEZONE
+
+```contract
+WORKSPACE_TIMEZONE America/Los_Angeles
+```
+
+Set an IANA time zone for all [pot](learn.md#pot) dates. The phone uses this calendar even when travelling.
 
 ## APP_ORIGIN
 

@@ -10,6 +10,12 @@ A unit watered independently. Several plants can share a pot. Two pots can share
 **Care event**:
 One action on one **Pot** at the time it happened. A single event can affect several care dates.
 
+**Care operation**:
+One submission of care, with one **Care event** for each affected **Pot**.
+
+**Undo**:
+Reversal of a **Care operation**. Its events cease to count toward care history. The operation remains traceable and no **Recovery window** begins.
+
 **Batch action**:
 One submission affecting several pots. Each **Pot** retains its own **Care event**.
 

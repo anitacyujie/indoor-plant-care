@@ -1,11 +1,14 @@
 """Pot schemas: create many pots by name, read one pot with its care dates."""
 
+import os
 from datetime import datetime
 from typing import Annotated
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from pydantic import Field, StringConstraints
 
+from app.core.config import DEFAULT_TIMEZONE
 from app.core.schemas import StrictModel
 
 MAX_NAME_LENGTH = 30
@@ -35,3 +38,7 @@ class PotRead(StrictModel):
     last_watered_at: datetime | None = None
     last_fed_at: datetime | None = None
     last_supplemented_at: datetime | None = None
+    version: int
+    timezone: str = Field(default_factory=lambda: ZoneInfo(
+        os.environ.get("WORKSPACE_TIMEZONE", DEFAULT_TIMEZONE)
+    ).key)

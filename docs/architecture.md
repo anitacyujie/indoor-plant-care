@@ -20,6 +20,12 @@ The `owner_sessions` table stores a digest of each random session token, the aut
 
 Local examples use a synthetic key and an empty database. Live setup requires a Google-only Access policy for the owner's account covering every path, an HTTPS origin accessible only through Access, and [private configuration](reference.md#app_origin). Live sign-in and deployment remain unverified.
 
+## Single-pot water in T06
+
+The private database represents one workspace. The [water endpoint](reference.md#post-potspot_idwater) claims a UUID in `care_operations` before conditionally incrementing `pots.version`. The request ID doubles as the operation ID. A retry compares the stored pot, expected version and occurrence instant in `care_events`. Each operation and pot pair is unique. A failed transaction releases the key. Only plain water is supported.
+
+[History](reference.md#get-potspot_idhistory) reads effective events once per detail view. The phone groups them in local date windows, trading a larger initial response for in-place expansion. [Undo](reference.md#post-potspot_idundooperation_id) timestamps the operation once and advances the pot version in the same transaction. Summaries take the maximum effective occurrence. No deletion or recovery record is created. No open T06 decisions remain.
+
 ## Proposed write path
 
 1. Send a request ID, action, occurrence time, distinct pot IDs and expected versions, plus product and actual amount when applicable.
