@@ -1,7 +1,7 @@
 """API tests for creating and reading products."""
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.products.models import Product, ProductFormulation, ProductLabelDirection
@@ -326,6 +326,20 @@ def test_replace_with_several_formulations_returns_409_and_keeps_them(client, pr
     assert response.status_code == 409
     assert "several formulations" in response.json()["detail"]
     assert client.get(f"/products/{created['id']}").json() == before
+
+
+# A product without a formulation (only a direct write leaves one) gets its
+# initial formulation on PUT, as before the several-formulations refusal.
+def test_replace_product_without_formulation_creates_one(client, product, isolated_engine):
+    created = create(client, product).json()
+    with Session(isolated_engine) as session:
+        session.execute(delete(ProductFormulation).where(ProductFormulation.product_id == created["id"]))
+        session.commit()
+
+    response = replace(client, created["id"], changed(product))
+    assert response.status_code == 200
+    [formulation] = response.json()["formulations"]
+    assert formulation["npk"] == changed(product)["npk"]
 
 
 def test_replace_keeps_other_products_directions(client, product):

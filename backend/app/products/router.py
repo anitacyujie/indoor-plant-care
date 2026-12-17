@@ -51,13 +51,13 @@ def fill_product(product: Product, data: ProductCreate) -> Product:
     # or loading the old list to replace it, would first send the field
     # changes, and a duplicate name would fail here instead of at commit,
     # where the caller turns it into 409.
-    # The caller has refused a product with several formulations (T08), so
-    # this is its only formulation.
+    # The caller has refused a product with several formulations (T08). One
+    # without (left by a direct write) gets its formulation in write_product.
     with session.no_autoflush:
-        [formulation] = product.formulations
-        session.execute(
-            delete(ProductLabelDirection).where(ProductLabelDirection.formulation_id == formulation.id)
-        )
+        for formulation in product.formulations:
+            session.execute(
+                delete(ProductLabelDirection).where(ProductLabelDirection.formulation_id == formulation.id)
+            )
         return write_product(product, data)
 
 
