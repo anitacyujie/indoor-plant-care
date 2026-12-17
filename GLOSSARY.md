@@ -20,7 +20,8 @@ A registered fertilizer or supplement. See [selection and backdating](docs/PRD.m
 The purpose of a **Product** in care, either primary fertilizer or supplement.
 
 **Physical form**:
-The material form of a **Product**, such as liquid, soluble powder or granules. A liquid and a powder can share a **Product role**.
+The material form of a **Product**, such as liquid, soluble powder or granules. A liquid and a powder can share a **Product role**. The same brand and name in another form is another **Product**, not a **Formulation version**.
+_Avoid_: Slow-release (how nutrients are released, not a form)
 
 **Formulation version**:
 A particular composition of a **Product** encountered by the grower. Another bottle of the same formula belongs to the same version.
@@ -46,7 +47,7 @@ An unsaved interpretation of a **Label extraction** for the grower to review bef
 A missing or invalid detail that prevents a **Label draft** from being ready for confirmation.
 
 **Label direction**:
-A manufacturer's instruction for a specific application, including dilution and frequency when known.
+A manufacturer's instruction for a specific application of a **Formulation version**, including dilution and frequency when known.
 
 **Label dose**:
 A manufacturer's recommendation for a given use and water volume.
