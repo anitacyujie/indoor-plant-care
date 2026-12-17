@@ -95,3 +95,43 @@ def test_downgrade_removes_all_tables(engine, alembic_config):
     command.upgrade(alembic_config, "head")
     command.downgrade(alembic_config, "base")
     assert inspect(engine).get_table_names() == ["alembic_version"]
+
+
+# --- T04: products keep their label data under one initial formulation
+
+BEFORE_FORMULATIONS = "f757cc6cc581"
+
+
+def insert_legacy_product(connection, id, type, npk=None, brand="Acme", name=None):
+    n, p, k, basis = npk or (None, None, None, None)
+    connection.execute(
+        text(
+            "INSERT INTO products (id, brand, name, type, npk_n, npk_p, npk_k, npk_basis, notes, created_at)"
+            " VALUES (:id, :brand, :name, :type, :n, :p, :k, :basis, '', '2026-10-21 00:00:00')"
+        ),
+        {"id": id, "brand": brand, "name": name or f"Product {id}", "type": type,
+         "n": n, "p": p, "k": k, "basis": basis},
+    )
+
+
+def test_upgrade_maps_type_to_role_and_form(engine, alembic_config):
+    command.upgrade(alembic_config, BEFORE_FORMULATIONS)
+    with engine.begin() as connection:
+        insert_legacy_product(connection, 1, "liquid_fertilizer", (900, 300, 600, "oxide"))
+        insert_legacy_product(connection, 2, "soluble_powder", (2000, 2000, 2000, "elemental"))
+        insert_legacy_product(connection, 3, "additive", (0, 0, 100, "oxide"))
+        insert_legacy_product(connection, 4, "additive")
+
+    command.upgrade(alembic_config, "head")
+
+    with engine.connect() as connection:
+        rows = connection.execute(text(
+            "SELECT p.id, p.role, p.physical_form, f.npk_n, f.npk_p, f.npk_k, f.npk_basis"
+            " FROM products p JOIN product_formulations f ON f.product_id = p.id ORDER BY p.id"
+        ))
+        assert [tuple(row) for row in rows] == [
+            (1, "fertilizer", "liquid", 900, 300, 600, "oxide"),
+            (2, "fertilizer", "soluble_powder", 2000, 2000, 2000, "elemental"),
+            (3, "supplement", None, 0, 0, 100, "oxide"),
+            (4, "supplement", None, None, None, None, None),
+        ]

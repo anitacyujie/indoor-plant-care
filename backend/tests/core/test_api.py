@@ -11,11 +11,11 @@ from app.products.models import Product
 # 409 (through the API, Pydantic rejects everything else first, so these call
 # the function directly)
 
-INDEX = "uq_products_brand_name"
+INDEX = "uq_products_brand_name_form"
 
 
 def add_raw(session, **fields):
-    session.add(Product(**({"brand": "B", "name": "N", "type": "additive"} | fields)))
+    session.add(Product(**({"brand": "B", "name": "N", "role": "supplement"} | fields)))
 
 
 def test_commit_or_conflict_turns_duplicate_into_409(session):
@@ -28,8 +28,8 @@ def test_commit_or_conflict_turns_duplicate_into_409(session):
 
 
 def test_commit_or_conflict_reraises_other_integrity_errors(session):
-    add_raw(session, type="slow_release")  # breaks a CHECK, not the unique index
-    with pytest.raises(IntegrityError, match="valid_type"):
+    add_raw(session, role="slow_release")  # breaks a CHECK, not the unique index
+    with pytest.raises(IntegrityError, match="valid_role"):
         commit_or_conflict(session, INDEX, "already exists")
 
 

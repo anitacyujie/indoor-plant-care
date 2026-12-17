@@ -112,6 +112,14 @@ Label drafts keep the write shape with `type` until T05, so the label reading te
 
 Planned mutations: a swapped type mapping; a dropped NPK copy for additives; a formulation per direction instead of per product; regenerated direction IDs; a downgrade that skips each refusal; `coalesce` removed from the index; the API unknown-form check removed or not excluding the product itself; nulls sorted first; form left out of the sort; `PUT` creating a new formulation; `catalogue.html` still reading `type`.
 
+Targeted mutations of the storage slice on 2026-12-16, each in a temporary copy, restored and followed by a clean run:
+
+- W11 caught a swapped liquid and soluble-powder mapping, an additive mapped to `liquid` and additives losing their NPK.
+- PRD-03 caught removing the role CHECK, removing the form CHECK and a form CHECK that refuses NULL.
+- PRD-06 caught `coalesce` dropped from the index and the form dropped from the index.
+- PRD-27 and PRD-30 caught positions unique across the table and uses unique across formulations.
+- PRD-40 caught the cascade removed from product to formulation and from formulation to direction.
+
 ## Risks
 
 - High (R1, R4, R5, R10, R12). Missing or misassigned history after retries, corrections or migration. Compare complete fixtures and unrelated records.

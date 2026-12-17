@@ -51,34 +51,35 @@ def test_read_includes_id_and_created_at(session, product):
 def test_npk_maps_to_four_columns(session, product):
     product["npk"] = {"n": 0.25, "p": 3, "k": 15.9, "basis": "elemental"}
     saved = save_and_reload(session, product)
-    columns = (saved.npk_n, saved.npk_p, saved.npk_k, saved.npk_basis)
+    formulation = saved.formulations[0]
+    columns = (formulation.npk_n, formulation.npk_p, formulation.npk_k, formulation.npk_basis)
     assert columns == (Decimal("0.25"), Decimal("3"), Decimal("15.9"), "elemental")
 
 
 def test_frequency_maps_to_kind_and_days(session, product):
     saved = save_and_reload(session, product)
-    columns = [(d.frequency_kind, d.frequency_days) for d in saved.label_directions]
+    columns = [(d.frequency_kind, d.frequency_days) for d in saved.formulations[0].label_directions]
     assert columns == [("every_watering", None), ("interval", 30)]
 
 
 def test_as_needed_maps_to_kind_without_days(session, product):
     product["label_directions"][1]["frequency"] = {"kind": "as_needed"}
     saved = save_and_reload(session, product)
-    assert (saved.label_directions[1].frequency_kind, saved.label_directions[1].frequency_days) == ("as_needed", None)
+    assert (saved.formulations[0].label_directions[1].frequency_kind, saved.formulations[0].label_directions[1].frequency_days) == ("as_needed", None)
     assert product_to_read(saved).label_directions[1].frequency == AsNeededFrequency(kind="as_needed")
 
 
 def test_details_map_to_their_column(session, product):
     product["label_directions"][1]["details"] = "First 2-3 waterings only."
     saved = save_and_reload(session, product)
-    assert [d.details for d in saved.label_directions] == ["", "First 2-3 waterings only."]
+    assert [d.details for d in saved.formulations[0].label_directions] == ["", "First 2-3 waterings only."]
     assert product_to_read(saved).label_directions[1].details == "First 2-3 waterings only."
 
 
 def test_application_maps_to_its_column(session, product):
     product["label_directions"][1]["application"] = "foliar"
     saved = save_and_reload(session, product)
-    assert [d.application for d in saved.label_directions] == ["soil", "foliar"]
+    assert [d.application for d in saved.formulations[0].label_directions] == ["soil", "foliar"]
     assert [d.application for d in product_to_read(saved).label_directions] == ["soil", "foliar"]
 
 
@@ -86,7 +87,7 @@ def test_directions_keep_their_order(session, product):
     third = dict(product["label_directions"][0], use="third")
     product["label_directions"].append(third)
     saved = save_and_reload(session, product)
-    assert [d.position for d in saved.label_directions] == [0, 1, 2]
+    assert [d.position for d in saved.formulations[0].label_directions] == [0, 1, 2]
     assert [d.use for d in product_to_read(saved).label_directions] == [
         "maintenance",
         "monthly feeding",
@@ -107,7 +108,7 @@ def test_fill_existing_product_replaces_fields_and_directions(session, product):
     session.expire_all()
 
     assert saved.name == "Grow"
-    assert [d.use for d in saved.label_directions] == ["maintenance"]
+    assert [d.use for d in saved.formulations[0].label_directions] == ["maintenance"]
     # Old rows are deleted, not left behind without a product.
     assert session.scalar(select(func.count()).select_from(ProductLabelDirection)) == 1
 
@@ -116,7 +117,7 @@ def test_fill_existing_product_with_same_directions(session, product):
     saved = save_and_reload(session, product)
     fill_product(saved, ProductCreate.model_validate(product))
     session.commit()
-    assert len(saved.label_directions) == 2
+    assert len(saved.formulations[0].label_directions) == 2
 
 
 # Updating rows in place would also collide here: row 0 takes "b" while row 1
@@ -130,7 +131,7 @@ def test_fill_existing_product_with_swapped_uses(session, product):
     session.commit()
     session.expire_all()
 
-    assert [d.use for d in saved.label_directions] == ["monthly feeding", "maintenance"]
+    assert [d.use for d in saved.formulations[0].label_directions] == ["monthly feeding", "maintenance"]
 
 
 def test_fill_existing_product_can_remove_npk(session, product):
@@ -141,7 +142,9 @@ def test_fill_existing_product_can_remove_npk(session, product):
     fill_product(saved, ProductCreate.model_validate(product))
     session.commit()
 
-    assert (saved.npk_n, saved.npk_p, saved.npk_k, saved.npk_basis) == (None, None, None, None)
+    formulation = saved.formulations[0]
+    npk = (formulation.npk_n, formulation.npk_p, formulation.npk_k, formulation.npk_basis)
+    assert npk == (None, None, None, None)
 
 
 # --- JSON output

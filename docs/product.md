@@ -8,7 +8,8 @@ The private catalogue requires an [owner session](learn.md#owner-session) for ev
 
 ```text
   form / JSON  ───► POST /products ───► ProductCreate ───► products
-                    PUT  /products/{product_id}  (validation)       product_label_directions
+                    PUT  /products/{product_id}  (validation)       product_formulations
+                                                                    product_label_directions
                     GET  /products[/{product_id}] ◄── ProductRead ◄──┘
                     DELETE /products/{product_id}
 ```
@@ -86,28 +87,41 @@ All objects reject unknown fields, so a typo such as `"dilutoin"` is an error ra
 
 Defined in `backend/app/products/models.py`; migrations in `backend/migrations/versions/`.
 
-**`products`**
+**`products`**: what the product is.
 
 | Column | Notes |
 |---|---|
 | `id` | Primary key |
-| `brand`, `name`, `type`, `notes` | |
-| `npk_n`, `npk_p`, `npk_k` | Integer hundredths (9.25 is stored as 925) through `HundredthsDecimal`, because SQLite stores NUMERIC as floating point |
-| `npk_basis` | |
+| `brand`, `name`, `notes` | |
+| `role` | `fertilizer` or `supplement` |
+| `physical_form` | `liquid`, `soluble_powder` or `granules`; NULL means unknown, which only legacy supplements have |
 | `created_at` | UTC |
 
-CHECK constraints repeat the single-row schema rules, so writers other than the API (scripts, imports) cannot break them either: brand and name not blank; type and basis from their lists; the four NPK columns all set or all empty; each value 0-10000 hundredths; a fertilizer has NPK. A unique index on `lower(brand), lower(name)` makes the same product entered twice, in any case, a conflict.
+CHECK constraints repeat the single-row schema rules, so writers other than the API (scripts, imports) cannot break them either: brand and name not blank; role and form from their lists. A unique index on `lower(brand), lower(name), coalesce(physical_form, '')` makes the same product entered twice, in any case, a conflict, while a liquid and granules may share a name ([ADR 0006](adr/0006-physical-form-in-product-identity.md)). `coalesce` makes two unknown forms collide too. That an unknown form also collides with a known one spans rows, so the API checks it.
 
-**`product_label_directions`**: one row per direction, linked to its product.
+The write API still takes the combined `type` until T05: `liquid_fertilizer` is a liquid fertilizer, `soluble_powder` a soluble-powder fertilizer, and `additive` a supplement of unknown form. "A fertilizer has NPK" now spans two tables, so only the API checks it, until T05 makes NPK optional.
+
+**`product_formulations`**: one composition of a product. Every product has exactly one until versions arrive in T08; products registered before formulations got one each, with the product's NPK and directions.
 
 | Column | Notes |
 |---|---|
-| `product_id` | Foreign key, `ON DELETE CASCADE`: a product takes its directions with it |
+| `id` | Primary key |
+| `product_id` | Foreign key, `ON DELETE CASCADE`: a product takes its formulations with it |
+| `npk_n`, `npk_p`, `npk_k` | Integer hundredths (9.25 is stored as 925) through `HundredthsDecimal`, because SQLite stores NUMERIC as floating point |
+| `npk_basis` | |
+
+CHECK constraints: basis from its list; the four NPK columns all set or all empty; each value 0-10000 hundredths.
+
+**`product_label_directions`**: one row per direction, linked to its formulation.
+
+| Column | Notes |
+|---|---|
+| `formulation_id` | Foreign key, `ON DELETE CASCADE`: a formulation takes its directions with it. Positions are unique per formulation |
 | `position` | The order on the label; a table has no order of its own |
 | `application` | `soil`, `hydroponic`, or `foliar`; `foliar` cannot be `every_watering` |
 | `amount`, `amount_unit`, `water_volume`, `water_unit` | |
 | `frequency_kind`, `frequency_days` | The union in table form: days only for `interval`, and then greater than 0 (guarded with `IS NOT NULL`, since a NULL result passes a CHECK); none for `every_watering` and `as_needed` |
-| `use` | Not blank when set; unique per product and application, ignoring case (`product_id, application, lower(use)`); several NULLs are allowed |
+| `use` | Not blank when set; unique per formulation and application, ignoring case (`formulation_id, application, lower(use)`); several NULLs are allowed |
 | `details` | Not NULL, defaults to `""` |
 
 "Several directions for one application each need a `use`" spans rows, which a CHECK cannot see, so only Pydantic enforces it.
@@ -116,11 +130,11 @@ CHECK constraints repeat the single-row schema rules, so writers other than the 
 
 See the [Product operations](reference.md#post-products).
 
-**Conversion.** The API nests what the tables keep flat (`npk` is four columns; `frequency` is two), so `fill_product` and `product_to_read` convert by hand in both directions.
+**Conversion.** The API nests what the tables keep flat (`npk` is four columns; `frequency` is two), and the write API's `type` is two columns, so `fill_product` and `product_to_read` convert by hand in both directions.
 
 **Duplicates are decided by the unique index**, not by a lookup before the insert, which two concurrent requests could both pass. `commit_or_conflict` (in `app/core/api.py`) turns that index's violation into `409`; any other integrity error means validation let bad data through, so it becomes a `500`.
 
-**Replacing directions on PUT.** SQLAlchemy inserts new rows before deleting old ones, so directions that keep their `use` or position would hit the unique indexes. The old directions are removed with one direct `DELETE ... WHERE product_id = ?`, inside `session.no_autoflush`, so no field change is sent early and a duplicate name still fails at commit as `409`.
+**Replacing directions on PUT.** SQLAlchemy inserts new rows before deleting old ones, so directions that keep their `use` or position would hit the unique indexes. The formulation keeps its ID; its old directions are removed with one direct `DELETE`, inside `session.no_autoflush`, so no field change is sent early and a duplicate name still fails at commit as `409`.
 
 ## 5. AI draft from a label photo
 

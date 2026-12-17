@@ -11,7 +11,11 @@ from app.core.database import Base
 
 
 class Product(Base):
-    """A care product as described by its label; shared, not personal data.
+    """A care product: what it is, not its composition; shared, not personal data.
+
+    Its NPK and label directions belong to a formulation (ProductFormulation),
+    because a maker can change the formula under the same name. Products that
+    existed before formulations each got one initial formulation.
 
     The main rules are also checked in Pydantic, but the database repeats the
     single-row ones so data written by any other path (scripts, imports)
@@ -22,12 +26,54 @@ class Product(Base):
     __table_args__ = (
         CheckConstraint("length(trim(brand)) > 0", name="brand_not_blank"),
         CheckConstraint("length(trim(name)) > 0", name="name_not_blank"),
+        CheckConstraint("role IN ('fertilizer', 'supplement')", name="valid_role"),
+        # NULL means unknown: only legacy supplements lack a form.
         CheckConstraint(
-            "type IN ('liquid_fertilizer', 'soluble_powder', 'additive')",
-            name="valid_type",
+            "physical_form IS NULL"
+            " OR physical_form IN ('liquid', 'soluble_powder', 'granules')",
+            name="valid_physical_form",
         ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    brand: Mapped[str]
+    name: Mapped[str]
+    role: Mapped[str]
+    physical_form: Mapped[str | None]
+    notes: Mapped[str] = mapped_column(default="")
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
+
+    # Oldest first. passive_deletes: when a product is deleted, leave its
+    # formulations to ON DELETE CASCADE instead of deleting each from Python.
+    formulations: Mapped[list["ProductFormulation"]] = relationship(
+        back_populates="product",
+        order_by="ProductFormulation.id",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+
+# One row per brand, name and form, ignoring case of brand and name (ADR 0006):
+# "Dyna-Gro Foliage-Pro" and "dyna-gro foliage-pro" are the same product
+# entered twice, but a liquid and granules may share a name. coalesce makes
+# two unknown forms collide too (NULLs never collide in a unique index). That
+# an unknown form also collides with a known one spans rows; the API checks it.
+Index(
+    "uq_products_brand_name_form",
+    func.lower(Product.brand),
+    func.lower(Product.name),
+    func.coalesce(Product.physical_form, ""),
+    unique=True,
+)
+
+
+class ProductFormulation(Base):
+    """One composition of a product: its NPK and its label directions."""
+
+    __tablename__ = "product_formulations"
+    __table_args__ = (
         CheckConstraint("npk_basis IN ('oxide', 'elemental')", name="valid_npk_basis"),
-        # NPK is all four columns or none (an additive may have no NPK).
+        # NPK is all four columns or none (NPK is optional).
         CheckConstraint(
             "(npk_n IS NULL) = (npk_p IS NULL)"
             " AND (npk_n IS NULL) = (npk_k IS NULL)"
@@ -41,49 +87,33 @@ class Product(Base):
             " AND npk_k BETWEEN 0 AND 10000",
             name="npk_in_range",
         ),
-        CheckConstraint(
-            "type = 'additive' OR npk_n IS NOT NULL", name="fertilizer_has_npk"
-        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    brand: Mapped[str]
-    name: Mapped[str]
-    type: Mapped[str]
+    product_id: Mapped[int] = mapped_column(
+        ForeignKey("products.id", ondelete="CASCADE"), index=True
+    )
     npk_n: Mapped[Decimal | None] = mapped_column(HundredthsDecimal)
     npk_p: Mapped[Decimal | None] = mapped_column(HundredthsDecimal)
     npk_k: Mapped[Decimal | None] = mapped_column(HundredthsDecimal)
     npk_basis: Mapped[str | None]
-    notes: Mapped[str] = mapped_column(default="")
-    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utc_now)
 
-    # In label order. delete-orphan: removing a direction from this list
-    # deletes its row. passive_deletes: when a product is deleted, leave its
-    # directions to ON DELETE CASCADE instead of deleting each from Python.
+    product: Mapped[Product] = relationship(back_populates="formulations")
+    # In label order; same cascade rules as Product.formulations.
     label_directions: Mapped[list["ProductLabelDirection"]] = relationship(
-        back_populates="product",
+        back_populates="formulation",
         order_by="ProductLabelDirection.position",
         cascade="all, delete-orphan",
         passive_deletes=True,
     )
 
 
-# One row per product, ignoring case: "Dyna-Gro Foliage-Pro" and
-# "dyna-gro foliage-pro" are the same product entered twice.
-Index(
-    "uq_products_brand_name",
-    func.lower(Product.brand),
-    func.lower(Product.name),
-    unique=True,
-)
-
-
 class ProductLabelDirection(Base):
-    """One dose and frequency from a product's label, in the label's units."""
+    """One dose and frequency from a formulation's label, in the label's units."""
 
     __tablename__ = "product_label_directions"
     __table_args__ = (
-        UniqueConstraint("product_id", "position", name="uq_direction_position"),
+        UniqueConstraint("formulation_id", "position", name="uq_direction_position"),
         CheckConstraint("position >= 0", name="position_not_negative"),
         CheckConstraint(
             "application IN ('soil', 'hydroponic', 'foliar')", name="valid_application"
@@ -112,8 +142,8 @@ class ProductLabelDirection(Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    product_id: Mapped[int] = mapped_column(
-        ForeignKey("products.id", ondelete="CASCADE"), index=True
+    formulation_id: Mapped[int] = mapped_column(
+        ForeignKey("product_formulations.id", ondelete="CASCADE"), index=True
     )
     position: Mapped[int]  # order on the label; a table has no order of its own
     application: Mapped[str]
@@ -128,15 +158,15 @@ class ProductLabelDirection(Base):
     use: Mapped[str | None]
     details: Mapped[str] = mapped_column(default="")
 
-    product: Mapped[Product] = relationship(back_populates="label_directions")
+    formulation: Mapped[ProductFormulation] = relationship(back_populates="label_directions")
 
 
-# A use is unique within a product's application, ignoring case: a soil and a
+# A use is unique within a formulation's application, ignoring case: a soil and a
 # hydroponic direction may both be "maintenance". NULLs never collide, so
 # several unnamed directions are allowed here.
 Index(
     "uq_direction_use",
-    ProductLabelDirection.product_id,
+    ProductLabelDirection.formulation_id,
     ProductLabelDirection.application,
     func.lower(ProductLabelDirection.use),
     unique=True,

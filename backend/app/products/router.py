@@ -9,7 +9,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import object_session, selectinload
 
 from app.core.api import SessionDep, commit_or_conflict, get_or_404
-from app.products.models import Product, ProductLabelDirection
+from app.products.models import Product, ProductFormulation, ProductLabelDirection
 from app.products.schemas import (
     AsNeededFrequency,
     EveryWateringFrequency,
@@ -21,8 +21,17 @@ from app.products.schemas import (
 )
 
 
+# The write API still takes the combined type until T05.
+ROLE_AND_FORM = {
+    "liquid_fertilizer": ("fertilizer", "liquid"),
+    "soluble_powder": ("fertilizer", "soluble_powder"),
+    "additive": ("supplement", None),
+}
+TYPE_OF = {role_and_form: type for type, role_and_form in ROLE_AND_FORM.items()}
+
+
 def fill_product(product: Product, data: ProductCreate) -> Product:
-    """Write data into product, replacing all of its label directions.
+    """Write data into product and its formulation, replacing its label directions.
 
     Used for both create (a new Product) and update (an existing one).
     On update the old directions are deleted in the open transaction, so the
@@ -41,7 +50,11 @@ def fill_product(product: Product, data: ProductCreate) -> Product:
     # where the caller turns it into 409.
     with session.no_autoflush:
         session.execute(
-            delete(ProductLabelDirection).where(ProductLabelDirection.product_id == product.id)
+            delete(ProductLabelDirection).where(
+                ProductLabelDirection.formulation_id.in_(
+                    select(ProductFormulation.id).where(ProductFormulation.product_id == product.id)
+                )
+            )
         )
         return write_product(product, data)
 
@@ -49,16 +62,22 @@ def fill_product(product: Product, data: ProductCreate) -> Product:
 def write_product(product: Product, data: ProductCreate) -> Product:
     product.brand = data.brand
     product.name = data.name
-    product.type = data.type
+    product.role, product.physical_form = ROLE_AND_FORM[data.type]
     product.notes = data.notes
 
-    npk = data.npk
-    product.npk_n = npk.n if npk else None
-    product.npk_p = npk.p if npk else None
-    product.npk_k = npk.k if npk else None
-    product.npk_basis = npk.basis if npk else None
+    # Until versions arrive (T08) a product has one formulation, written in
+    # place so its ID stays.
+    if not product.formulations:
+        product.formulations = [ProductFormulation()]
+    formulation = product.formulations[0]
 
-    product.label_directions = [
+    npk = data.npk
+    formulation.npk_n = npk.n if npk else None
+    formulation.npk_p = npk.p if npk else None
+    formulation.npk_k = npk.k if npk else None
+    formulation.npk_basis = npk.basis if npk else None
+
+    formulation.label_directions = [
         direction_to_row(direction, position)
         for position, direction in enumerate(data.label_directions)
     ]
@@ -88,22 +107,23 @@ def direction_to_row(direction: LabelDirection, position: int) -> ProductLabelDi
 
 
 def product_to_read(product: Product) -> ProductRead:
+    formulation = product.formulations[0]
     npk = None
-    if product.npk_n is not None:
+    if formulation.npk_n is not None:
         npk = Npk(
-            n=product.npk_n,
-            p=product.npk_p,
-            k=product.npk_k,
-            basis=product.npk_basis,
+            n=formulation.npk_n,
+            p=formulation.npk_p,
+            k=formulation.npk_k,
+            basis=formulation.npk_basis,
         )
     return ProductRead(
         id=product.id,
         created_at=product.created_at,
         brand=product.brand,
         name=product.name,
-        type=product.type,
+        type=TYPE_OF[(product.role, product.physical_form)],
         npk=npk,
-        label_directions=[row_to_direction(row) for row in product.label_directions],
+        label_directions=[row_to_direction(row) for row in formulation.label_directions],
         notes=product.notes,
     )
 
@@ -130,7 +150,7 @@ def row_to_direction(row: ProductLabelDirection) -> LabelDirection:
 
 router = APIRouter(prefix="/products", tags=["products"])
 
-DUPLICATE = ("uq_products_brand_name", "A product with this brand and name already exists")
+DUPLICATE = ("uq_products_brand_name_form", "A product with this brand and name already exists")
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -146,7 +166,9 @@ def list_products(session: SessionDep) -> list[ProductRead]:
     products = session.scalars(
         select(Product)
         # Load all directions in one extra query, not one query per product.
-        .options(selectinload(Product.label_directions))
+        .options(
+            selectinload(Product.formulations).selectinload(ProductFormulation.label_directions)
+        )
         .order_by(func.lower(Product.brand), func.lower(Product.name))
     )
     return [product_to_read(product) for product in products]
