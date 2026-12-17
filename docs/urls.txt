@@ -95,6 +95,7 @@ docs/ideas.md#ai-drafting-from-web-sources-ai-feature-2
 docs/ideas.md#api
 docs/ideas.md#automated-mutation-testing-with-mutmut
 docs/ideas.md#automated-mutation-testing-with-mutmut-roadmap-step-3
+docs/ideas.md#case-insensitive-names-beyond-ascii
 docs/ideas.md#copy-a-group
 docs/ideas.md#copyright-and-scraping
 docs/ideas.md#data-model

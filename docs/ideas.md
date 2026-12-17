@@ -35,6 +35,11 @@ A range on the label ("2 to 3 tsp") is saved as its lower end, flagged in the dr
 - **Idea:** an optional `amount_max` (and a shortest interval) on label directions, so a care plan can show the allowed range.
 - **When:** if users want to see how far they may raise a dose.
 
+### Case-insensitive names beyond ASCII
+SQLite's `lower()` folds only ASCII letters, so the product identity index and the unknown-form check treat "Émeraude" and "émeraude" as different products, while Pydantic compares `use` names with `casefold`. This predates formulations; found in the T04 review.
+- **Idea:** store a normalized key column (Python `casefold`) and index that instead of `lower(...)`.
+- **When:** when a non-ASCII brand or name is entered twice in different case, or before PostgreSQL.
+
 ## Input checks
 
 ### NPK soft warnings
