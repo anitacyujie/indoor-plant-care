@@ -152,8 +152,34 @@ class ProductCreate(ProductFields):
         return self.check_direction_uses()
 
 
-class ProductRead(ProductCreate):
-    """A saved product, as the API returns it."""
+# What the product is for in care, and its material form. Slow-release is
+# how nutrients are released, not a form. A legacy supplement's form is
+# unknown (None); new products will need one from T05.
+ProductRole = Literal["fertilizer", "supplement"]
+PhysicalForm = Literal["liquid", "soluble_powder", "granules"]
+
+
+class FormulationRead(StrictModel):
+    """One composition of a product, with the label directions printed for it."""
 
     id: int
+    npk: Npk | None
+    label_directions: list[LabelDirection]
+
+
+class ProductRead(StrictModel):
+    """A saved product, as the API returns it.
+
+    The write shape (ProductCreate) keeps the combined type, NPK and
+    directions until T05; reads already show role and form on the product
+    and NPK and directions under its formulations, oldest first.
+    """
+
+    id: int
+    brand: str
+    name: str
+    role: ProductRole
+    physical_form: PhysicalForm | None
+    notes: str
     created_at: datetime
+    formulations: list[FormulationRead]

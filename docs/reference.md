@@ -44,7 +44,7 @@ Learn about the [owner session](learn.md#owner-session).
 POST /products ProductCreate:required 201 ProductRead
 ```
 
-Accepts the [Product fields](product.md#1-shape-api). Returns the saved record with its ID and creation time. A duplicate brand and name returns 409. Invalid fields return 422.
+Accepts the [Product fields](product.md#1-shape-api). Returns the saved record in the [read shape](product.md#read-shape): role and physical form on the product, NPK and directions under its formulation. The same brand, name and form returns 409, and so does the same brand and name when either form is unknown. Invalid fields return 422.
 
 Learn about [product](learn.md#product).
 
@@ -54,7 +54,7 @@ Learn about [product](learn.md#product).
 GET /products - 200 list[ProductRead]
 ```
 
-Takes no arguments. Returns all records ordered by brand and name, ignoring case. An empty collection returns an empty array.
+Takes no arguments. Returns all records ordered by brand and name, ignoring case; products sharing both follow by form, unknown last. An empty collection returns an empty array.
 
 Learn about [product](learn.md#product).
 
@@ -64,7 +64,7 @@ Learn about [product](learn.md#product).
 GET /products/{product_id} path:product_id:integer:required - 200 ProductRead
 ```
 
-Returns one record with its directions. The integer ID returns 404 if absent and 422 if malformed.
+Returns one record with its formulations and their directions. The integer ID returns 404 if absent and 422 if malformed.
 
 Learn about [product](learn.md#product).
 
@@ -74,7 +74,7 @@ Learn about [product](learn.md#product).
 PUT /products/{product_id} path:product_id:integer:required ProductCreate:required 200 ProductRead
 ```
 
-Pass an integer ID and all [Product fields](product.md#1-shape-api). Replaces the directions and returns the updated record with the original ID and timestamp. Errors include 404 for an unknown ID, 409 for a name collision and 422 for invalid input.
+Pass an integer ID and all [Product fields](product.md#1-shape-api). Replaces the fields, NPK and directions, keeping the product and formulation IDs and the timestamp. Errors include 404 for an unknown ID, 409 for a name or form collision or a product with several formulations, and 422 for invalid input.
 
 Learn about [product](learn.md#product).
 
@@ -84,7 +84,7 @@ Learn about [product](learn.md#product).
 DELETE /products/{product_id} path:product_id:integer:required - 204 -
 ```
 
-Deletes the record and its directions by integer ID. Returns no body. An unknown ID returns 404. Invalid input returns 422.
+Deletes the record, its formulations and their directions by integer ID. Returns no body. An unknown ID returns 404. Invalid input returns 422.
 
 Learn about [product](learn.md#product).
 

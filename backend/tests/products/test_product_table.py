@@ -1,18 +1,17 @@
 """Database constraints on the products table (Pydantic checks the same rules at the API)."""
 
 from datetime import UTC, datetime
-from decimal import Decimal
 
 import pytest
 from sqlalchemy.exc import IntegrityError
 
 from app.products.models import Product
 
-NPK = {"npk_n": Decimal("9"), "npk_p": Decimal("3"), "npk_k": Decimal("6"), "npk_basis": "oxide"}
-
 
 def make_product(**fields):
-    return Product(**({"brand": "Dyna-Gro", "name": "Foliage-Pro", "type": "liquid_fertilizer"} | NPK | fields))
+    return Product(
+        **({"brand": "Dyna-Gro", "name": "Foliage-Pro", "role": "fertilizer", "physical_form": "liquid"} | fields)
+    )
 
 
 def save(session, product):
@@ -29,15 +28,15 @@ def rejected(session, product, constraint):
 
 def test_valid_product_round_trips(session):
     before = datetime.now(UTC)
-    product = save(session, make_product(npk_n=Decimal("0.25")))
+    product = save(session, make_product())
     session.expire_all()  # force a fresh read from the database
     assert product.id == 1
-    assert (product.npk_n, product.npk_p, product.npk_k) == (Decimal("0.25"), Decimal("3"), Decimal("6"))
+    assert (product.role, product.physical_form) == ("fertilizer", "liquid")
     assert product.notes == ""
     assert before <= product.created_at <= datetime.now(UTC)
 
 
-@pytest.mark.parametrize("missing", ["brand", "name", "type"])
+@pytest.mark.parametrize("missing", ["brand", "name", "role"])
 def test_required_column(session, missing):
     product = make_product()
     setattr(product, missing, None)
@@ -50,40 +49,31 @@ def test_blank_text_rejected(session, field, blank):
     rejected(session, make_product(**{field: blank}), f"{field}_not_blank")
 
 
-def test_unknown_type_rejected(session):
-    rejected(session, make_product(type="slow_release"), "valid_type")
+# --- role and physical form (PRD-03)
 
 
-def test_unknown_basis_rejected(session):
-    rejected(session, make_product(npk_basis="metric"), "valid_npk_basis")
+@pytest.mark.parametrize("role", ["fertilizer", "supplement"])
+def test_role_accepts_each_value(session, role):
+    save(session, make_product(role=role))
 
 
-@pytest.mark.parametrize("missing", ["npk_n", "npk_p", "npk_k", "npk_basis"])
-def test_npk_is_all_or_none(session, missing):
-    # An additive, so fertilizer_has_npk cannot reject it instead.
-    rejected(session, make_product(type="additive", **{missing: None}), "npk_all_or_none")
+def test_unknown_role_rejected(session):
+    rejected(session, make_product(role="additive"), "valid_role")
 
 
-@pytest.mark.parametrize("nutrient", ["npk_n", "npk_p", "npk_k"])
-@pytest.mark.parametrize("value", ["-0.01", "100.01"])
-def test_npk_out_of_range_rejected(session, nutrient, value):
-    rejected(session, make_product(**{nutrient: Decimal(value)}), "npk_in_range")
+@pytest.mark.parametrize("form", ["liquid", "soluble_powder", "granules", None])
+def test_form_accepts_each_value_and_null(session, form):
+    product = save(session, make_product(physical_form=form))
+    session.expire_all()
+    assert product.physical_form == form
 
 
-@pytest.mark.parametrize("value", ["0", "100"])
-def test_npk_range_boundaries_accepted(session, value):
-    save(session, make_product(npk_n=Decimal(value), npk_p=Decimal(value), npk_k=Decimal(value)))
+@pytest.mark.parametrize("form", ["slow_release", "Liquid"])
+def test_unknown_form_rejected(session, form):
+    rejected(session, make_product(physical_form=form), "valid_physical_form")
 
 
-@pytest.mark.parametrize("fertilizer_type", ["liquid_fertilizer", "soluble_powder"])
-def test_fertilizer_without_npk_rejected(session, fertilizer_type):
-    no_npk = dict.fromkeys(NPK)
-    rejected(session, make_product(type=fertilizer_type, **no_npk), "fertilizer_has_npk")
-
-
-def test_additive_without_npk_accepted(session):
-    product = save(session, make_product(type="additive", **dict.fromkeys(NPK)))
-    assert product.npk_basis is None
+# --- identity: brand + name + form (PRD-06, ADR 0006)
 
 
 @pytest.mark.parametrize(
@@ -91,7 +81,7 @@ def test_additive_without_npk_accepted(session):
     [("Dyna-Gro", "Foliage-Pro"), ("dyna-gro", "FOLIAGE-PRO")],
     ids=["same", "different-case"],
 )
-def test_duplicate_brand_and_name_rejected(session, brand, name):
+def test_duplicate_brand_name_and_form_rejected(session, brand, name):
     save(session, make_product())
     rejected(session, make_product(brand=brand, name=name), "UNIQUE")
 
@@ -102,3 +92,20 @@ def test_duplicate_brand_and_name_rejected(session, brand, name):
 def test_same_brand_or_name_alone_accepted(session, fields):
     save(session, make_product())
     save(session, make_product(**fields))
+
+
+def test_same_brand_and_name_in_two_forms_accepted(session):
+    save(session, make_product(physical_form="liquid"))
+    save(session, make_product(physical_form="soluble_powder"))
+
+
+def test_two_unknown_forms_rejected(session):
+    save(session, make_product(role="supplement", physical_form=None))
+    rejected(session, make_product(role="supplement", physical_form=None), "UNIQUE")
+
+
+# Characterization: an unknown form conflicting with a known one spans rows,
+# so the API checks it (like PRD-32); a direct write can store both.
+def test_unknown_and_known_form_accepted_in_database(session):
+    save(session, make_product(role="supplement", physical_form=None))
+    save(session, make_product(physical_form="liquid"))

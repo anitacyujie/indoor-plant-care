@@ -150,7 +150,8 @@ async function load(signIn = false) {
     pots = potList;
     renderPots();
     if (!products.length && !media.length) return lists.append(el("p", "Your catalogue is empty"));
-    group("Products", products, p => p.brand + " · " + (p.type === "additive" ? "Supplement" : p.type.replaceAll("_", " ")));
+    group("Products", products, p => [p.brand, p.role === "supplement" ? "Supplement" : "Fertilizer",
+      p.physical_form?.replaceAll("_", " ")].filter(Boolean).join(" · "));
     group("Growing media", media, m => m.method + " · " + m.components.length + " ingredients");
   } catch (error) {
     if (current !== generation) return;

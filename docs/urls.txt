@@ -54,6 +54,9 @@ docs/adr/0004-formulation-versions.md
 docs/adr/0004-formulation-versions.md#version-formulations-within-a-product
 docs/adr/0005-care-event-retention.md
 docs/adr/0005-care-event-retention.md#limit-recovery-of-deleted-care-events-to-30-days
+docs/adr/0006-physical-form-in-product-identity.md
+docs/adr/0006-physical-form-in-product-identity.md#considered-options
+docs/adr/0006-physical-form-in-product-identity.md#include-physical-form-in-product-identity
 docs/agents/domain.md
 docs/agents/domain.md#before-exploring-read-these
 docs/agents/domain.md#domain-docs
@@ -92,6 +95,7 @@ docs/ideas.md#ai-drafting-from-web-sources-ai-feature-2
 docs/ideas.md#api
 docs/ideas.md#automated-mutation-testing-with-mutmut
 docs/ideas.md#automated-mutation-testing-with-mutmut-roadmap-step-3
+docs/ideas.md#case-insensitive-names-beyond-ascii
 docs/ideas.md#copy-a-group
 docs/ideas.md#copyright-and-scraping
 docs/ideas.md#data-model
@@ -140,6 +144,7 @@ docs/product.md#6-tests
 docs/product.md#7-deferred-work
 docs/product.md#7-open-questions-and-work-in-progress
 docs/product.md#product
+docs/product.md#read-shape
 docs/qa/README.md
 docs/qa/README.md#1-goal
 docs/qa/README.md#2-scope
@@ -217,6 +222,7 @@ docs/qa/workspace.md#gaps
 docs/qa/workspace.md#risks
 docs/qa/workspace.md#t02-owner-review
 docs/qa/workspace.md#t03-test-design
+docs/qa/workspace.md#t04-test-design
 docs/qa/workspace.md#workspace-v01-qa-plan
 docs/reference.md
 docs/reference.md#access_audience

@@ -67,7 +67,13 @@ def test_mobile_collection_states(client, provider, product, medium):
         expect(page.get_by_text(product["name"])).to_be_visible()
         expect(page.get_by_text(medium["name"])).to_be_visible()
         expect(page.locator("body")).to_contain_text("Supplement", timeout=1200)
-        assert any(p["type"] == "additive" for p in client.get("/products").json())
+        assert any(p["role"] == "supplement" for p in client.get("/products").json())
+        # Role and form from the read shape; an unknown form shows nothing.
+        detail = lambda name: page.locator(".row", has_text=name).locator("p")
+        expect(detail(product["name"])).to_have_text("Dyna-Gro · Fertilizer · liquid")
+        expect(detail("Silica")).to_have_text("Dyna-Gro · Supplement")
+        for missing in ("undefined", "null"):
+            expect(page.locator("body")).not_to_contain_text(missing)
         expect(page.locator("body")).not_to_contain_text("Demo")
         page.reload()
         expect(page.get_by_text(product["name"])).to_be_visible()
