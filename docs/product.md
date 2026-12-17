@@ -161,7 +161,7 @@ See the [Product operations](reference.md#post-products).
 
 **Duplicates are decided by the unique index**, not by a lookup before the insert, which two concurrent requests could both pass. `commit_or_conflict` (in `app/core/api.py`) turns that index's violation into `409`; any other integrity error means validation let bad data through, so it becomes a `500`.
 
-**An unknown form beside a known one** spans rows, so `POST` and `PUT` look it up before changing anything and answer `409` ("one of them has an unknown form"). `PUT` leaves the product itself out of the lookup, so an unknown form can be filled in. Two concurrent requests could both pass the lookup; a single grower does not send those ([ADR 0006](adr/0006-physical-form-in-product-identity.md)).
+**An unknown form beside a known one** spans rows, so `POST` and `PUT` look it up before changing anything and answer `409` ("one of them has an unknown form"). `PUT` leaves the product itself out of the lookup, so an unknown form can be filled in. `PUT` also refuses (`409`) a product with several formulations, which only a direct write can create before versions arrive in T08: rewriting one would drop the others' directions. Two concurrent requests could both pass the lookup; a single grower does not send those ([ADR 0006](adr/0006-physical-form-in-product-identity.md)).
 
 **Listing order.** `GET /products` sorts by brand, then name, ignoring case; products sharing both sort by form id, unknown last.
 

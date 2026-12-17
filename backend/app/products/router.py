@@ -48,13 +48,12 @@ def fill_product(product: Product, data: ProductCreate) -> Product:
     # or loading the old list to replace it, would first send the field
     # changes, and a duplicate name would fail here instead of at commit,
     # where the caller turns it into 409.
+    # The caller has refused a product with several formulations (T08), so
+    # this is its only formulation.
     with session.no_autoflush:
+        [formulation] = product.formulations
         session.execute(
-            delete(ProductLabelDirection).where(
-                ProductLabelDirection.formulation_id.in_(
-                    select(ProductFormulation.id).where(ProductFormulation.product_id == product.id)
-                )
-            )
+            delete(ProductLabelDirection).where(ProductLabelDirection.formulation_id == formulation.id)
         )
         return write_product(product, data)
 
@@ -158,6 +157,7 @@ def row_to_direction(row: ProductLabelDirection) -> LabelDirection:
 router = APIRouter(prefix="/products", tags=["products"])
 
 DUPLICATE = ("uq_products_brand_name_form", "A product with this brand and name already exists")
+SEVERAL_FORMULATIONS = "This product has several formulations; editing them arrives with versions (T08)"
 UNKNOWN_FORM_CONFLICT = (
     "A product with this brand and name already exists, and one of them has an unknown form"
 )
@@ -225,6 +225,10 @@ def get_product(product_id: int, session: SessionDep) -> ProductRead:
 def replace_product(product_id: int, data: ProductCreate, session: SessionDep) -> ProductRead:
     """Replace every field and all label directions; IDs and created_at stay."""
     product = get_or_404(session, Product, product_id, "Product")
+    # The write shape holds one formulation; rewriting one of several would
+    # drop the others' directions.
+    if len(product.formulations) > 1:
+        raise HTTPException(status.HTTP_409_CONFLICT, SEVERAL_FORMULATIONS)
     check_unknown_form_conflict(session, data, product_id)
     product = fill_product(product, data)
     commit_or_conflict(session, *DUPLICATE)

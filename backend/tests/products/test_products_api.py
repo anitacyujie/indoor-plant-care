@@ -307,6 +307,27 @@ def test_replace_keeps_formulation_id(client, product):
     assert [d["application"] for d in after["label_directions"]] == ["hydroponic"]
 
 
+# Q3: editing a product with several formulations waits for T08. Until then
+# PUT refuses it instead of rewriting one and dropping the others' directions.
+def test_replace_with_several_formulations_returns_409_and_keeps_them(client, product, isolated_engine):
+    created = create(client, product).json()
+    with Session(isolated_engine) as session:
+        second = ProductFormulation(product_id=created["id"])
+        second.label_directions = [ProductLabelDirection(
+            position=0, application="soil", amount=2, amount_unit="ml", water_volume=1,
+            water_unit="L", frequency_kind="as_needed",
+        )]
+        session.add(second)
+        session.commit()
+    before = client.get(f"/products/{created['id']}").json()
+    assert [len(f["label_directions"]) for f in before["formulations"]] == [2, 1]
+
+    response = replace(client, created["id"], changed(product))
+    assert response.status_code == 409
+    assert "several formulations" in response.json()["detail"]
+    assert client.get(f"/products/{created['id']}").json() == before
+
+
 def test_replace_keeps_other_products_directions(client, product):
     first = create(client, product).json()
     second = create(client, product | {"name": "Other"}).json()  # not "Grow", which changed() takes
