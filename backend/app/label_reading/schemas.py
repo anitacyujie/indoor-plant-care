@@ -1,16 +1,51 @@
 """What the model reads from a label photo, and the draft built from it."""
 
 from decimal import Decimal
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import Field, PlainSerializer
+from pydantic import Field, PlainSerializer, model_validator
 
-from app.core.schemas import StrictModel, decimal_to_json_number
-from app.products.schemas import Application, NpkBasis, ProductCreate, ProductType
+from app.core.schemas import NonEmptyStr, StrictModel, decimal_to_json_number
+from app.products.schemas import Application, LabelDirection, Npk, NpkBasis, check_direction_uses
 
-# Looser than ProductCreate on purpose: a field the label does not show, or
+# Label scanning is deferred (T05, decision Q6), so drafts keep the product
+# write shape from before T05: a combined type, NPK required for fertilizers
+# and at least one direction. They change only when scanning is revisited.
+ProductType = Literal["liquid_fertilizer", "soluble_powder", "additive"]
+
+
+class DraftProductFields(StrictModel):
+    """Supplied values, checked as the catalogue checks them."""
+
+    brand: NonEmptyStr
+    name: NonEmptyStr
+    type: ProductType
+    npk: Npk | None = None
+    label_directions: list[LabelDirection]
+    notes: str = ""
+
+    @model_validator(mode="after")
+    def check_product_rules(self) -> Self:
+        check_direction_uses(self.label_directions)
+        return self
+
+
+class DraftProduct(DraftProductFields):
+    """A draft ready to save: the label also gave NPK and directions."""
+
+    label_directions: list[LabelDirection] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def check_product_rules(self) -> Self:
+        if self.type != "additive" and self.npk is None:
+            raise ValueError("fertilizers must state their NPK")
+        check_direction_uses(self.label_directions)
+        return self
+
+
+# Looser than DraftProduct on purpose: a field the label does not show, or
 # that cannot be read, stays None instead of being guessed. The server then
-# validates against ProductCreate and reports what the user must fill in.
+# validates against DraftProduct and reports what the user must fill in.
 # Kept to plain types and enums, since this schema is also the model's
 # structured output format.
 
@@ -104,7 +139,7 @@ class LabelDraft(StrictModel):
     """A product draft built from a label reading; nothing is saved."""
 
     extraction: LabelExtraction  # as the model read it, to prefill the form
-    product: ProductCreate | None  # the draft, if it already passes every rule
+    product: DraftProduct | None  # the draft, if it already passes every rule
     problems: list[DraftProblem]  # empty when product is set
 
 

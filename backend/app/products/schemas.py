@@ -99,64 +99,68 @@ class LabelDirection(StrictModel):
         return self
 
 
-ProductType = Literal["liquid_fertilizer", "soluble_powder", "additive"]
+def check_direction_uses(directions: list[LabelDirection]) -> None:
+    """With several directions for one application, each needs a distinct use.
+
+    Directions for different applications are told apart by the
+    application, so one soil and one hydroponic direction need no use.
+    """
+    uses_by_application: dict[str, list[str | None]] = {}
+    for direction in directions:
+        uses_by_application.setdefault(direction.application, []).append(direction.use)
+    for application, uses in uses_by_application.items():
+        if len(uses) < 2:
+            continue
+        names = set()
+        for use in uses:
+            if use is None:
+                raise ValueError(
+                    f"each {application} direction needs a use when there are several"
+                )
+            names.add(use.casefold())
+        if len(names) != len(uses):
+            raise ValueError(f"{application} direction uses must be unique")
+
+
+# What the product is for in care, and its material form. Slow-release is
+# how nutrients are released, not a form. Only a migrated supplement can have
+# an unknown form (None); the API always writes one.
+ProductRole = Literal["fertilizer", "supplement"]
+PhysicalForm = Literal["liquid", "soluble_powder", "granules"]
 
 
 class ProductFields(StrictModel):
-    """A care product as entered from its label."""
+    """A care product as the grower registers it.
+
+    Brand, name, role and form are enough; NPK and label directions can be
+    added later, but whatever is supplied is checked in full.
+    """
 
     brand: NonEmptyStr
     name: NonEmptyStr
-    type: ProductType
+    role: ProductRole
+    physical_form: PhysicalForm
     npk: Npk | None = None
-    label_directions: list[LabelDirection]
+    label_directions: list[LabelDirection] = Field(default_factory=list)
     notes: str = ""
 
     @model_validator(mode="after")
     def check_product_rules(self) -> Self:
-        return self.check_direction_uses()
-
-    def check_direction_uses(self) -> Self:
-        """With several directions for one application, each needs a distinct use.
-
-        Directions for different applications are told apart by the
-        application, so one soil and one hydroponic direction need no use.
-        """
-        uses_by_application: dict[str, list[str | None]] = {}
-        for direction in self.label_directions:
-            uses_by_application.setdefault(direction.application, []).append(direction.use)
-        for application, uses in uses_by_application.items():
-            if len(uses) < 2:
-                continue
-            names = set()
-            for use in uses:
-                if use is None:
-                    raise ValueError(
-                        f"each {application} direction needs a use when there are several"
-                    )
-                names.add(use.casefold())
-            if len(names) != len(uses):
-                raise ValueError(f"{application} direction uses must be unique")
+        check_direction_uses(self.label_directions)
         return self
 
 
 class ProductCreate(ProductFields):
-    """Requirements for manual registration."""
-
-    label_directions: list[LabelDirection] = Field(min_length=1)
-
-    @model_validator(mode="after")
-    def check_product_rules(self) -> Self:
-        if self.type != "additive" and self.npk is None:
-            raise ValueError("fertilizers must state their NPK")
-        return self.check_direction_uses()
+    """POST /products: NPK and directions may be left out (none and [])."""
 
 
-# What the product is for in care, and its material form. Slow-release is
-# how nutrients are released, not a form. A legacy supplement's form is
-# unknown (None); new products will need one from T05.
-ProductRole = Literal["fertilizer", "supplement"]
-PhysicalForm = Literal["liquid", "soluble_powder", "granules"]
+class ProductReplace(ProductFields):
+    """PUT /products/{id} replaces everything, so NPK and directions must be
+    stated (null and [] are fine): a client that leaves one out gets 422
+    instead of silently clearing the label data."""
+
+    npk: Npk | None
+    label_directions: list[LabelDirection]
 
 
 class FormulationRead(StrictModel):
@@ -170,9 +174,9 @@ class FormulationRead(StrictModel):
 class ProductRead(StrictModel):
     """A saved product, as the API returns it.
 
-    The write shape (ProductCreate) keeps the combined type, NPK and
-    directions until T05; reads already show role and form on the product
-    and NPK and directions under its formulations, oldest first.
+    Role and form are on the product; NPK and directions are under its
+    formulations, oldest first. physical_form is None only for a migrated
+    supplement.
     """
 
     id: int

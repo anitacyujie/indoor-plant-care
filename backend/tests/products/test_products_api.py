@@ -69,7 +69,7 @@ def test_created_product_can_be_read_back(client, product):
 
 
 def test_invalid_product_returns_422_and_saves_nothing(client, product):
-    del product["npk"]  # a fertilizer must have NPK
+    del product["npk"]["k"]  # partial NPK
     response = create(client, product)
     assert response.status_code == 422
     assert client.get("/products").json() == []
@@ -88,25 +88,21 @@ def test_duplicate_brand_and_name_returns_409(client, product, brand, name):
     assert len(client.get("/products").json()) == 1
 
 
-# PRD-06: an unknown form (a legacy additive) conflicts with any form of the
+# PRD-06: an unknown form (a migrated additive) conflicts with any form of the
 # same brand and name, so the grower fills in the form instead of adding a
-# likely duplicate. In T04 the write API sets the form through type.
-@pytest.mark.parametrize(
-    "first, second",
-    [("additive", "liquid_fertilizer"), ("liquid_fertilizer", "additive"), ("additive", "additive")],
-    ids=["unknown-then-liquid", "liquid-then-unknown", "two-unknown"],
-)
-def test_unknown_form_conflicts_with_known_form(client, product, first, second):
-    first_product = create(client, product | {"type": first}).json()
-    response = create(client, product | {"type": second, "brand": "DYNA-GRO", "name": "foliage-pro"})
+# likely duplicate.
+def test_unknown_form_conflicts_with_known_form(client, product, insert_legacy):
+    insert_legacy()
+    before = client.get("/products").json()
+    response = create(client, product | {"brand": "DYNA-GRO", "name": "foliage-pro"})
     assert response.status_code == 409
     assert "already exists" in response.json()["detail"]
-    assert client.get("/products").json() == [first_product]
+    assert client.get("/products").json() == before
 
 
 def test_same_brand_and_name_in_two_forms_created(client, product):
-    liquid = create(client, product | {"type": "liquid_fertilizer"})
-    powder = create(client, product | {"type": "soluble_powder"})
+    liquid = create(client, product | {"physical_form": "liquid"})
+    powder = create(client, product | {"physical_form": "soluble_powder"})
     assert (liquid.status_code, powder.status_code) == (201, 201)
     forms = [p["physical_form"] for p in client.get("/products").json()]
     assert sorted(forms) == ["liquid", "soluble_powder"]
@@ -225,8 +221,7 @@ def test_replace_with_unchanged_content_succeeds(client, product):
 
 def test_replace_can_remove_npk(client, product):
     created = create(client, product).json()
-    del product["npk"]
-    product["type"] = "additive"
+    product["npk"] = None
     body = replace(client, created["id"], product).json()
     assert body["formulations"][0]["npk"] is None
 
@@ -237,7 +232,7 @@ def test_replace_unknown_product_returns_404(client, product):
 
 def test_replace_with_invalid_body_returns_422_and_keeps_product(client, product):
     created = create(client, product).json()
-    response = replace(client, created["id"], product | {"label_directions": []})
+    response = replace(client, created["id"], product | {"npk": {"n": 9, "p": 3, "basis": "oxide"}})
     assert response.status_code == 422
     assert client.get(f"/products/{created['id']}").json() == created
 
@@ -260,41 +255,41 @@ def test_replace_with_own_name_in_different_case_succeeds(client, product):
 
 
 
-# PRD-46: the form can change to fill it in or correct it. In T04 the write
-# API changes it only through type, so filling in a supplement's form (which
-# keeps the role) waits for T05.
-def test_replace_can_fill_in_form(client, product):
-    created = create(client, product | {"type": "additive"}).json()
-    response = replace(client, created["id"], product | {"type": "liquid_fertilizer"})
+# PRD-46: the form can change to fill it in or correct it. Filling in a
+# migrated supplement's form keeps its role, and the unknown-form check must
+# not count the product itself.
+def test_replace_can_fill_in_form(client, product, insert_legacy):
+    legacy_id = insert_legacy()
+    response = replace(client, legacy_id, product | {"role": "supplement", "physical_form": "liquid"})
     assert response.status_code == 200
-    assert (response.json()["role"], response.json()["physical_form"]) == ("fertilizer", "liquid")
+    assert (response.json()["role"], response.json()["physical_form"]) == ("supplement", "liquid")
 
 
-@pytest.mark.parametrize(
-    "existing, changing, change",
-    [
+# Q4: a PUT on a migrated product must supply its form.
+def test_replace_legacy_product_requires_form(client, product, insert_legacy):
+    legacy_id = insert_legacy()
+    before = client.get(f"/products/{legacy_id}").json()
+    del product["physical_form"]
+    assert replace(client, legacy_id, product).status_code == 422
+    assert client.get(f"/products/{legacy_id}").json() == before
+
+
+# Either way the target is changed into the liquid Dyna-Gro Foliage-Pro.
+@pytest.mark.parametrize("onto", ["same-known-form", "onto-unknown-form"])
+def test_replace_into_colliding_form_returns_409_and_keeps_product(client, product, insert_legacy, onto):
+    if onto == "same-known-form":
         # Same brand and name: the powder becomes the liquid its namesake is (index).
-        ({"type": "liquid_fertilizer"}, {"type": "soluble_powder"}, {"type": "liquid_fertilizer"}),
+        other_id = create(client, product).json()["id"]
+        target = create(client, product | {"physical_form": "soluble_powder"}).json()
+    else:
         # A liquid renamed onto an unknown-form namesake (API check).
-        ({"type": "additive"}, {"type": "liquid_fertilizer", "name": "Grow"}, {"type": "liquid_fertilizer"}),
-    ],
-    ids=["same-known-form", "onto-unknown-form"],
-)
-def test_replace_into_colliding_form_returns_409_and_keeps_product(client, product, existing, changing, change):
-    other = create(client, product | existing).json()
-    target = create(client, product | changing).json()
-    response = replace(client, target["id"], product | change)
+        other_id = insert_legacy()
+        target = create(client, product | {"name": "Grow"}).json()
+    other = client.get(f"/products/{other_id}").json()
+    response = replace(client, target["id"], product)
     assert response.status_code == 409
     assert client.get(f"/products/{target['id']}").json() == target
-    assert client.get(f"/products/{other['id']}").json() == other
-
-
-# The unknown-form check must not count the product itself.
-@pytest.mark.parametrize("new_type", ["additive", "liquid_fertilizer"])
-def test_replace_unknown_form_product_with_itself_succeeds(client, product, new_type):
-    created = create(client, product | {"type": "additive"}).json()
-    response = replace(client, created["id"], product | {"type": new_type})
-    assert response.status_code == 200
+    assert client.get(f"/products/{other_id}").json() == other
 
 
 # Q1: PUT keeps the formulation and replaces its NPK and directions in place.
@@ -347,6 +342,94 @@ def test_replace_keeps_other_products_directions(client, product):
     second = create(client, product | {"name": "Other"}).json()  # not "Grow", which changed() takes
     assert replace(client, first["id"], changed(product)).status_code == 200
     assert client.get(f"/products/{second['id']}").json() == second
+
+# --- T05: minimal registration (PRD-01, PRD-10, PRD-20, W01)
+
+
+MALFORMED_DIRECTIONS = [
+    {"application": "soil", "amount": 1, "amount_unit": "ml", "water_volume": 1,
+     "water_unit": "L", "frequency": {"kind": "as_needed"}, "use": "first"},
+    {"application": "soil", "amount": 0, "amount_unit": "ml", "water_volume": 1,
+     "water_unit": "L", "frequency": {"kind": "as_needed"}, "use": "second"},
+]
+
+
+# Each role and each form at least once, with only the four required fields.
+@pytest.mark.parametrize(
+    "role, form",
+    [("fertilizer", "granules"), ("supplement", "liquid"), ("supplement", "soluble_powder")],
+)
+def test_minimal_product_created_for_each_role(client, role, form):
+    minimal = {"brand": "Acme", "name": "Grow", "role": role, "physical_form": form}
+    response = create(client, minimal)
+    assert response.status_code == 201
+    read = client.get(f"/products/{response.json()['id']}").json()
+    assert without_saved_fields(read) == {
+        "brand": "Acme", "name": "Grow", "role": role, "physical_form": form, "notes": "",
+        "formulations": [{"npk": None, "label_directions": []}],
+    }
+
+
+# PRD-20: a malformed supplied direction rejects the whole write.
+def test_malformed_direction_rejects_whole_write(client, product):
+    response = create(client, product | {"label_directions": MALFORMED_DIRECTIONS})
+    assert response.status_code == 422
+    assert client.get("/products").json() == []
+
+    created = create(client, product).json()
+    response = replace(client, created["id"], product | {"label_directions": MALFORMED_DIRECTIONS})
+    assert response.status_code == 422
+    assert client.get(f"/products/{created['id']}").json() == created
+
+
+# PRD-48 (Q5): PUT is a full replacement, so it must state NPK and directions;
+# a client that leaves one out cannot clear label data by accident.
+@pytest.mark.parametrize("field", ["npk", "label_directions"])
+def test_replace_requires_npk_and_directions(client, product, field):
+    created = create(client, product).json()
+    response = replace(client, created["id"], {k: v for k, v in product.items() if k != field})
+    assert response.status_code == 422
+    assert client.get(f"/products/{created['id']}").json() == created
+
+
+def test_replace_can_clear_npk_and_directions_explicitly(client, product):
+    created = create(client, product).json()
+    response = replace(client, created["id"], product | {"npk": None, "label_directions": []})
+    assert response.status_code == 200
+    [formulation] = response.json()["formulations"]
+    assert (formulation["npk"], formulation["label_directions"]) == (None, [])
+
+
+# W02: register with the minimum, complete the label later, then edit a
+# basic detail by sending the stored label data back.
+def test_complete_minimal_product_later(client, product):
+    other = create(client, product | {"name": "Other"}).json()
+    minimal = {"brand": "Acme", "name": "Grow", "role": "fertilizer", "physical_form": "liquid"}
+    created = create(client, minimal).json()
+    [formulation] = created["formulations"]
+
+    complete = minimal | {"npk": product["npk"], "label_directions": product["label_directions"]}
+    response = replace(client, created["id"], complete)
+    assert response.status_code == 200
+    [completed] = response.json()["formulations"]
+    assert completed == {"id": formulation["id"], "npk": product["npk"],
+                         "label_directions": product["label_directions"]}
+    assert client.get(f"/products/{other['id']}").json() == other
+
+    partial = complete | {"npk": {"n": 9, "p": 3, "basis": "oxide"}}
+    assert replace(client, created["id"], partial).status_code == 422
+    assert client.get(f"/products/{created['id']}").json()["formulations"] == [completed]
+
+    stored = client.get(f"/products/{created['id']}").json()["formulations"][0]
+    basic_edit = minimal | {
+        "notes": "Shake well.", "npk": stored["npk"], "label_directions": stored["label_directions"],
+    }
+    response = replace(client, created["id"], basic_edit)
+    assert response.status_code == 200
+    assert response.json()["notes"] == "Shake well."
+    assert response.json()["formulations"] == [completed]
+    assert client.get(f"/products/{other['id']}").json() == other
+
 
 # --- DELETE /products/{id}
 

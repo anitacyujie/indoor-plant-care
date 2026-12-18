@@ -17,23 +17,14 @@ from app.products.schemas import (
     IntervalFrequency,
     LabelDirection,
     Npk,
-    PhysicalForm,
     ProductCreate,
+    ProductFields,
     ProductRead,
-    ProductRole,
-    ProductType,
+    ProductReplace,
 )
 
 
-# The write API still takes the combined type until T05.
-ROLE_AND_FORM: dict[ProductType, tuple[ProductRole, PhysicalForm | None]] = {
-    "liquid_fertilizer": ("fertilizer", "liquid"),
-    "soluble_powder": ("fertilizer", "soluble_powder"),
-    "additive": ("supplement", None),
-}
-
-
-def fill_product(product: Product, data: ProductCreate) -> Product:
+def fill_product(product: Product, data: ProductFields) -> Product:
     """Write data into product and its formulation, replacing its label directions.
 
     Used for both create (a new Product) and update (an existing one).
@@ -61,10 +52,11 @@ def fill_product(product: Product, data: ProductCreate) -> Product:
         return write_product(product, data)
 
 
-def write_product(product: Product, data: ProductCreate) -> Product:
+def write_product(product: Product, data: ProductFields) -> Product:
     product.brand = data.brand
     product.name = data.name
-    product.role, product.physical_form = ROLE_AND_FORM[data.type]
+    product.role = data.role
+    product.physical_form = data.physical_form
     product.notes = data.notes
 
     # Until versions arrive (T08) a product has one formulation, written in
@@ -166,24 +158,21 @@ UNKNOWN_FORM_CONFLICT = (
 )
 
 
-def check_unknown_form_conflict(session: Session, data: ProductCreate, product_id: int | None = None) -> None:
-    """409 if a product of the same brand and name has an unknown form, or
-    this one would, and the other's form is known (ADR 0006).
+def check_unknown_form_conflict(session: Session, data: ProductFields, product_id: int | None = None) -> None:
+    """409 if a product of the same brand and name has an unknown form
+    (ADR 0006). The API always writes a known form; only migrated products
+    lack one.
 
     Two unknown forms, or two equal known ones, collide in the unique index.
     This rule spans rows, so it is a lookup; a concurrent write could pass it,
     which a single grower does not do. Runs before the product changes, so no
     pending change is flushed early. product_id excludes the product itself.
     """
-    _, form = ROLE_AND_FORM[data.type]
     query = select(Product.id).where(
         func.lower(Product.brand) == func.lower(data.brand),
         func.lower(Product.name) == func.lower(data.name),
+        Product.physical_form.is_(None),
     )
-    if form is None:
-        query = query.where(Product.physical_form.is_not(None))
-    else:
-        query = query.where(Product.physical_form.is_(None))
     if product_id is not None:
         query = query.where(Product.id != product_id)
     if session.scalars(query).first() is not None:
@@ -225,7 +214,7 @@ def get_product(product_id: int, session: SessionDep) -> ProductRead:
 
 
 @router.put("/{product_id}")
-def replace_product(product_id: int, data: ProductCreate, session: SessionDep) -> ProductRead:
+def replace_product(product_id: int, data: ProductReplace, session: SessionDep) -> ProductRead:
     """Replace every field and all label directions; IDs and created_at stay."""
     product = get_or_404(session, Product, product_id, "Product")
     # The write shape holds one formulation; rewriting one of several would
