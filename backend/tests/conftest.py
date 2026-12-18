@@ -18,7 +18,8 @@ from app.main import app
 VALID_PRODUCT = {
     "brand": "Dyna-Gro",
     "name": "Foliage-Pro",
-    "type": "liquid_fertilizer",
+    "role": "fertilizer",
+    "physical_form": "liquid",
     "npk": {"n": 9, "p": 3, "k": 6, "basis": "oxide"},
     "label_directions": [
         {

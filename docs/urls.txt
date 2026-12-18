@@ -225,6 +225,7 @@ docs/qa/workspace.md#risks
 docs/qa/workspace.md#t02-owner-review
 docs/qa/workspace.md#t03-test-design
 docs/qa/workspace.md#t04-test-design
+docs/qa/workspace.md#t05-test-design
 docs/qa/workspace.md#t06-test-design
 docs/qa/workspace.md#workspace-v01-qa-plan
 docs/reference.md

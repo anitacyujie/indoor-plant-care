@@ -8,12 +8,14 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 from freezegun import freeze_time
 from playwright.sync_api import expect, sync_playwright
+from sqlalchemy.orm import Session
 
 from app.main import app
+from app.products.models import Product, ProductFormulation
 from tools.local_access import HEADER, ORIGIN
 
 
-def test_mobile_collection_states(client, provider, product, medium):
+def test_mobile_collection_states(client, provider, product, medium, isolated_engine):
     authenticated = False
     unavailable = False
     token = provider.assertion()
@@ -55,8 +57,12 @@ def test_mobile_collection_states(client, provider, product, medium):
         expect(page.locator("body")).not_to_contain_text("Demo")
         for path, data in [("/products", product), ("/growing-media", medium)]:
             assert client.post(path, json=data).status_code == 201
-        supplement = {**product, "name": "Silica", "type": "additive", "npk": None}
-        assert client.post("/products", json=supplement).status_code == 201
+        # A migrated supplement without form; the API can no longer write one.
+        with Session(isolated_engine) as session:
+            silica = Product(brand=product["brand"], name="Silica", role="supplement", physical_form=None)
+            silica.formulations = [ProductFormulation()]
+            session.add(silica)
+            session.commit()
         unavailable = True
         page.reload()
         retry = page.get_by_role("button", name="Retry")

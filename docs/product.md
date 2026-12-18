@@ -1,6 +1,6 @@
 # Product
 
-> Current API rules. [W01](qa/workspace.md) proposes optional NPK and directions for manual registration. Supplied values still require validation.
+> Current API rules. Brand, name, role and form are enough to register a product; NPK and directions are optional, and supplied values are checked in full.
 
 Start with the [Product concept](learn.md#product).
 
@@ -8,7 +8,7 @@ The private catalogue requires an [owner session](learn.md#owner-session) for ev
 
 ```text
   form / JSON  ───► POST /products ───► ProductCreate ───► products
-                    PUT  /products/{product_id}  (validation)       product_formulations
+                    PUT  /products/{product_id} ► ProductReplace    product_formulations
                                                                     product_label_directions
                     GET  /products[/{product_id}] ◄── ProductRead ◄──┘
                     DELETE /products/{product_id}
@@ -16,13 +16,14 @@ The private catalogue requires an [owner session](learn.md#owner-session) for ev
 
 ## 1. Shape (API)
 
-Defined in `backend/app/products/schemas.py`. `ProductCreate` is what the API accepts; `ProductRead`, what it returns, is shaped differently (see [the read shape](#read-shape)).
+Defined in `backend/app/products/schemas.py`. `ProductCreate` is what `POST` accepts and `ProductReplace` what `PUT` accepts; `ProductRead`, what both return, is shaped differently (see [the read shape](#read-shape)).
 
 ```json
 {
   "brand": "Dyna-Gro",
   "name": "Foliage-Pro",
-  "type": "liquid_fertilizer",
+  "role": "fertilizer",
+  "physical_form": "liquid",
   "npk": {"n": 9, "p": 3, "k": 6, "basis": "oxide"},
   "label_directions": [
     {"application": "soil", "amount": 0.25, "amount_unit": "tsp", "water_volume": 1, "water_unit": "gal",
@@ -37,11 +38,12 @@ Defined in `backend/app/products/schemas.py`. `ProductCreate` is what the API ac
 | Field | Type | Rules |
 |---|---|---|
 | `brand`, `name` | text | Required; surrounding spaces are stripped; may not be blank |
-| `type` | `liquid_fertilizer` / `soluble_powder` / `additive` | Required |
-| `npk` | object or `null` | Required unless `type` is `additive` |
+| `role` | `fertilizer` / `supplement` | Required |
+| `physical_form` | `liquid` / `soluble_powder` / `granules` | Required, never `null` |
+| `npk` | object or `null` | Optional on `POST`; on `PUT` it must be stated, `null` clears it |
 | `npk.n`, `npk.p`, `npk.k` | decimal | 0-100, at most 2 decimal places |
 | `npk.basis` | `oxide` / `elemental` | Required, no default |
-| `label_directions` | list | At least one |
+| `label_directions` | list | Optional on `POST` (defaults to `[]`); on `PUT` it must be stated, `[]` clears it |
 | `notes` | text | Optional, defaults to `""` |
 
 Each **label direction** is one dose and how often to apply it, in the units printed on the label:
@@ -57,11 +59,13 @@ Each **label direction** is one dose and how often to apply it, in the units pri
 | `use` | text or `null` | What the direction is for, e.g. "maintenance" |
 | `details` | text | Optional, defaults to `""`. The rest of the instruction as printed, e.g. "for the first 2 or 3 waterings" |
 
+A minimal product is `{"brand": "Acme", "name": "Grow", "role": "supplement", "physical_form": "liquid"}`. `PUT` replaces everything, so it must state `npk` and `label_directions` even when they do not change: leaving one out returns 422 instead of clearing the label data. To change a basic detail, send the stored NPK and directions back.
+
 Rule across directions: when **one application** has several directions, each needs a `use`, and no two may share one (ignoring case), so the user can tell them apart. A soil and a hydroponic direction are told apart by their application and need no `use`.
 
 ### Read shape
 
-Reads show what the product is on the product and its composition under its formulations, oldest first. Every product has one formulation until versions arrive in T08; the write shape keeps `type`, `npk` and `label_directions` at the top level until T05. Directions are elided here:
+Reads show what the product is on the product and its composition under its formulations, oldest first. Every product has one formulation until versions arrive in T08; the write shape keeps `npk` and `label_directions` at the top level until then. Directions are elided here:
 
 ```text
 {
@@ -80,8 +84,8 @@ Reads show what the product is on the product and its composition under its form
 
 | Field | Type | Rules |
 |---|---|---|
-| `role` | `fertilizer` / `supplement` | `type` `additive` reads as `supplement`; the others as `fertilizer` |
-| `physical_form` | `liquid` / `soluble_powder` / `granules` or `null` | `null` means unknown; only legacy supplements have it. `additive` writes `null` |
+| `role` | `fertilizer` / `supplement` | As written; migrated `additive` products read as `supplement` |
+| `physical_form` | `liquid` / `soluble_powder` / `granules` or `null` | `null` means unknown; only migrated supplements have it, until a `PUT` fills it in |
 | `formulations` | list | Each with its `id`, `npk` (object or `null`) and `label_directions` in label order |
 
 All objects reject unknown fields, so a typo such as `"dilutoin"` is an error rather than silently ignored.
@@ -124,7 +128,7 @@ Defined in `backend/app/products/models.py`; migrations in `backend/migrations/v
 
 CHECK constraints repeat the single-row schema rules, so writers other than the API (scripts, imports) cannot break them either: brand and name not blank; role and form from their lists. A unique index on `lower(brand), lower(name), coalesce(physical_form, '')` makes the same product entered twice, in any case, a conflict, while a liquid and granules may share a name ([ADR 0006](adr/0006-physical-form-in-product-identity.md)). `coalesce` makes two unknown forms collide too. That an unknown form also collides with a known one spans rows, so the API checks it.
 
-The write API still takes the combined `type` until T05: `liquid_fertilizer` is a liquid fertilizer, `soluble_powder` a soluble-powder fertilizer, and `additive` a supplement of unknown form. "A fertilizer has NPK" now spans two tables, so only the API checks it, until T05 makes NPK optional.
+The API always writes a known form; only products migrated from the old combined `type` (`additive` became a supplement of unknown form) lack one. NPK is optional for both roles.
 
 **`product_formulations`**: one composition of a product. Every product has exactly one until versions arrive in T08; products registered before formulations got one each, with the product's NPK and directions.
 
@@ -173,12 +177,12 @@ The private application [disables photo scanning](reference.md#post-productsdraf
 
 ```text
 photo ─► size and format check ─► read_label (Claude) ─► LabelExtraction ─► draft_from_extraction ─► LabelDraftResponse
-          413 / 415, no model call    422 / 502 / 503                          ProductCreate validates
+          413 / 415, no model call    422 / 502 / 503                          DraftProduct validates
 ```
 
 The isolated route accepts one to four JPEG, PNG, GIF or WebP files up to 7 MiB each. See [photo cases and error responses](qa/label_reading.md).
 
-**`LabelExtraction`** is what the model returns (structured output). It is looser than `ProductCreate` on purpose: a field the label does not show, or that cannot be read, is `null` rather than guessed. Each direction keeps its `source_text` (the instruction as printed), and the model lists `uncertain_fields` it read but is not sure of.
+**`LabelExtraction`** is what the model returns (structured output). It is looser than `DraftProduct` on purpose: a field the label does not show, or that cannot be read, is `null` rather than guessed. Each direction keeps its `source_text` (the instruction as printed), and the model lists `uncertain_fields` it read but is not sure of.
 
 **What the prompt reads** ([current prompt](../backend/app/label_reading/reader.py)). Directions for indoor plants: soil, hydroponic, and foliar. Outdoor and equipment (siphon mixer, injector) directions go to `skipped_directions` with a reason. "Do not infer" has four stated exceptions, each visible to the user:
 - **Ranges:** the lower dose and the longer interval, listed in `lower_end_fields` for review.
@@ -188,7 +192,7 @@ The isolated route accepts one to four JPEG, PNG, GIF or WebP files up to 7 MiB 
 
 `use` is left null when a direction is the only one for its application. `details` is the rest of the instruction word for word, without the dose, the frequency, or what it is for.
 
-**The draft.** `draft_from_extraction` checks for missing fertilizer NPK and empty directions independently. If either is missing, it also validates supplied fields through `ProductFields`. Otherwise it validates the draft through `ProductCreate`. If everything passes, `product` is the ready draft; otherwise `product` is `null` and `problems` lists each missing or invalid field with its location (e.g. `npk.basis`, `label_directions.0.amount_unit`). No default is filled in and no value is rounded, so nothing is invented on the model's behalf.
+**The draft.** `draft_from_extraction` checks for missing fertilizer NPK and empty directions independently. If either is missing, it also validates supplied fields through `DraftProductFields`. Otherwise it validates the draft through `DraftProduct`. Both keep the product shape from before T05 (combined `type`, NPK required for fertilizers, at least one direction), since scanning is deferred and manual registration no longer needs these. If everything passes, `product` is the ready draft; otherwise `product` is `null` and `problems` lists each missing or invalid field with its location (e.g. `npk.basis`, `label_directions.0.amount_unit`). No default is filled in and no value is rounded, so nothing is invented on the model's behalf.
 
 **The call record.** Each response includes the model requested and the model that served it (a server-side fallback can re-run a declined request on another model), the prompt version, input and output tokens, latency, and cost at list price. Every call also logs one line with these, without the image.
 

@@ -10,11 +10,12 @@ from pydantic import ValidationError
 
 from app.label_reading.schemas import (
     DraftProblem,
+    DraftProduct,
+    DraftProductFields,
     ExtractedDirection,
     LabelDraft,
     LabelExtraction,
 )
-from app.products.schemas import ProductCreate, ProductFields
 
 
 def draft_from_extraction(extraction: LabelExtraction) -> LabelDraft:
@@ -28,9 +29,9 @@ def draft_from_extraction(extraction: LabelExtraction) -> LabelDraft:
     try:
         if problems:
             # Collect invalid supplied fields without repeating missing-label warnings.
-            ProductFields.model_validate(data)
+            DraftProductFields.model_validate(data)
         else:
-            product = ProductCreate.model_validate(data)
+            product = DraftProduct.model_validate(data)
             return LabelDraft(extraction=extraction, product=product, problems=[])
     except ValidationError as error:
         problems.extend(problem_from(detail) for detail in error.errors())
@@ -46,7 +47,7 @@ def problem_from(detail) -> DraftProblem:
 
 
 def extraction_to_product_data(extraction: LabelExtraction) -> dict:
-    """The ProductCreate shape, with every empty field left out."""
+    """The DraftProduct shape, with every empty field left out."""
     data = without_none({
         "brand": extraction.brand,
         "name": extraction.name,
