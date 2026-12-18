@@ -788,3 +788,194 @@ def test_undo_failure(client, provider):
             page.keyboard.press("Escape")
         assert len(calls) == 5
         browser.close()
+
+
+# --- T05: register and edit products on the phone (W01, W02)
+
+
+def product_rows(page):
+    return page.locator("#products .row")
+
+
+def test_mobile_register_product(provider, client):
+    with sync_playwright() as pw:
+        browser, page = open_mobile(pw, signed_in_gateway(provider))
+        page.get_by_role("button", name="Add product").click()
+        sheet = page.get_by_role("dialog")
+        # Quick registration: no label details and no prompt for them.
+        expect(sheet.locator("input, textarea, select")).to_have_count(8)
+        for absent in ("NPK", "nitrogen", "direction", "dose"):
+            expect(sheet).not_to_contain_text(absent, ignore_case=True)
+        sheet.get_by_label("Brand").fill("Acme")
+        sheet.get_by_label("Name").fill("Silica")
+        sheet.get_by_role("radio", name="Supplement").check()
+        sheet.get_by_role("radio", name="Liquid").check()
+        sheet.get_by_role("button", name="Save product").click()
+        expect(sheet).to_be_hidden()
+        expect(product_rows(page)).to_have_count(1)
+        expect(product_rows(page).first).to_contain_text("Silica")
+        expect(product_rows(page).first).to_contain_text("Acme · Supplement · liquid")
+        browser.close()
+    [saved] = client.get("/products").json()
+    assert (saved["brand"], saved["name"], saved["role"], saved["physical_form"]) == (
+        "Acme", "Silica", "supplement", "liquid")
+    assert saved["formulations"][0]["npk"] is None
+    assert saved["formulations"][0]["label_directions"] == []
+
+
+def test_mobile_product_needs_required_fields(provider, client):
+    posts = []
+
+    def handle(route, path, forward):
+        if path == "/products" and route.request.method == "POST":
+            posts.append(route.request.post_data_json)
+        return False
+
+    with sync_playwright() as pw:
+        browser, page = open_mobile(pw, signed_in_gateway(provider, handle))
+        page.get_by_role("button", name="Add product").click()
+        sheet = page.get_by_role("dialog")
+        sheet.get_by_label("Brand").fill("   ")
+        sheet.get_by_label("Name").fill("Silica")
+        sheet.get_by_role("radio", name="Supplement").check()
+        sheet.get_by_role("button", name="Save product").click()
+        expect(sheet.get_by_role("status")).to_have_text("Fill in brand and form.")
+        expect(sheet).to_be_visible()
+        page.wait_for_timeout(300)
+        browser.close()
+    assert posts == []
+    assert client.get("/products").json() == []
+
+
+def test_mobile_product_double_tap_saves_once(provider, client):
+    gateway, held = holding_gateway(provider, {"/products"})
+    with sync_playwright() as pw:
+        browser, page = open_mobile(pw, gateway)
+        page.get_by_role("button", name="Add product").click()
+        sheet = page.get_by_role("dialog")
+        sheet.get_by_label("Brand").fill("Acme")
+        sheet.get_by_label("Name").fill("Silica")
+        sheet.get_by_role("radio", name="Supplement").check()
+        sheet.get_by_role("radio", name="Liquid").check()
+        save = sheet.get_by_role("button", name="Save product")
+        save.click()
+        save.click(force=True)
+        expect(save).to_be_disabled()
+        page.wait_for_timeout(300)
+        assert len(held) == 1
+        route, reply = held.pop()
+        route.fulfill(**reply)
+        expect(product_rows(page)).to_have_count(1)
+        page.wait_for_timeout(300)
+        assert held == []
+        browser.close()
+    assert len(client.get("/products").json()) == 1
+
+
+SILICA = {"brand": "Acme", "name": "Silica", "role": "supplement", "physical_form": "liquid"}
+
+
+def test_mobile_product_rejection(provider, client):
+    existing = client.post("/products", json=SILICA).json()
+    with sync_playwright() as pw:
+        browser, page = open_mobile(pw, signed_in_gateway(provider))
+        page.get_by_role("button", name="Add product").click()
+        sheet = page.get_by_role("dialog")
+        sheet.get_by_label("Brand").fill("acme")
+        sheet.get_by_label("Name").fill("SILICA")
+        sheet.get_by_role("radio", name="Supplement").check()
+        sheet.get_by_role("radio", name="Liquid").check()
+        sheet.get_by_role("button", name="Save product").click()
+        status = sheet.get_by_role("status")
+        expect(status).to_contain_text("Not saved")
+        expect(status).to_contain_text("already exists")
+        expect(sheet.get_by_label("Name")).to_have_value("SILICA")
+        expect(sheet.get_by_role("button", name="Save product")).to_be_enabled()
+        expect(product_rows(page)).to_have_count(1)
+
+        # An edit the server refuses: renaming Grow onto the existing Silica.
+        sheet.get_by_role("button", name="Close").click()
+        grow = client.post("/products", json=SILICA | {"name": "Grow"}).json()
+        page.reload()
+        product_rows(page).filter(has_text="Grow").click()
+        sheet.get_by_label("Name").fill("Silica")
+        sheet.get_by_role("button", name="Save product").click()
+        expect(status).to_contain_text("Not saved")
+        expect(status).to_contain_text("already exists")
+        expect(sheet.get_by_label("Name")).to_have_value("Silica")
+        expect(product_rows(page).filter(has_text="Grow")).to_have_count(1)
+        browser.close()
+    assert client.get("/products").json() == [grow, existing]
+
+
+def test_mobile_basic_edit_keeps_label_data(provider, client, product):
+    target = client.post("/products", json=product).json()
+    other = client.post("/products", json=SILICA).json()
+    with sync_playwright() as pw:
+        browser, page = open_mobile(pw, signed_in_gateway(provider))
+        product_rows(page).filter(has_text="Foliage-Pro").click()
+        sheet = page.get_by_role("dialog")
+        expect(sheet.get_by_label("Brand")).to_have_value("Dyna-Gro")
+        expect(sheet.get_by_role("radio", name="Fertilizer")).to_be_checked()
+        expect(sheet.get_by_role("radio", name="Liquid")).to_be_checked()
+        expect(sheet.get_by_label("Notes")).to_have_value("Urea-free.")
+        sheet.get_by_label("Name").fill("Foliage-Pro 9-3-6")
+        sheet.get_by_label("Notes").fill("Shake well.")
+        sheet.get_by_role("button", name="Save product").click()
+        expect(sheet).to_be_hidden()
+        expect(product_rows(page).filter(has_text="Foliage-Pro 9-3-6")).to_have_count(1)
+        expect(product_rows(page)).to_have_count(2)
+        browser.close()
+    edited = client.get(f"/products/{target['id']}").json()
+    assert (edited["name"], edited["notes"]) == ("Foliage-Pro 9-3-6", "Shake well.")
+    assert edited["formulations"] == target["formulations"]  # same ID, NPK and directions
+    assert client.get(f"/products/{other['id']}").json() == other
+
+
+def test_mobile_legacy_product_needs_form(provider, client, isolated_engine):
+    with Session(isolated_engine) as session:
+        legacy = Product(brand="Acme", name="Silica", role="supplement", physical_form=None)
+        legacy.formulations = [ProductFormulation()]
+        session.add(legacy)
+        session.commit()
+        legacy_id = legacy.id
+    with sync_playwright() as pw:
+        browser, page = open_mobile(pw, signed_in_gateway(provider))
+        product_rows(page).filter(has_text="Silica").click()
+        sheet = page.get_by_role("dialog")
+        expect(sheet.get_by_role("radio", name="Supplement")).to_be_checked()
+        for form in ("Liquid", "Soluble powder", "Granules"):
+            expect(sheet.get_by_role("radio", name=form)).not_to_be_checked()
+        sheet.get_by_role("button", name="Save product").click()
+        expect(sheet.get_by_role("status")).to_have_text("Fill in form.")
+        sheet.get_by_role("radio", name="Soluble powder").check()
+        sheet.get_by_role("button", name="Save product").click()
+        expect(sheet).to_be_hidden()
+        expect(product_rows(page).first).to_contain_text("Acme · Supplement · soluble powder")
+        browser.close()
+    saved = client.get(f"/products/{legacy_id}").json()
+    assert (saved["role"], saved["physical_form"]) == ("supplement", "soluble_powder")
+
+
+# W09: a save whose reply is lost may have happened; only a refusal is "Not saved".
+def test_mobile_product_lost_reply(provider, client):
+    def handle(route, path, forward):
+        if path == "/products" and route.request.method == "POST":
+            forward(route)  # the server saves the product
+            route.abort()  # but the reply never reaches the phone
+            return True
+        return False
+
+    with sync_playwright() as pw:
+        browser, page = open_mobile(pw, signed_in_gateway(provider, handle))
+        page.get_by_role("button", name="Add product").click()
+        sheet = page.get_by_role("dialog")
+        sheet.get_by_label("Brand").fill("Acme")
+        sheet.get_by_label("Name").fill("Silica")
+        sheet.get_by_role("radio", name="Supplement").check()
+        sheet.get_by_role("radio", name="Liquid").check()
+        sheet.get_by_role("button", name="Save product").click()
+        status = sheet.get_by_role("status")
+        expect(status).to_have_text("Not confirmed. Reload to check whether it was saved.")
+        browser.close()
+    assert [p["name"] for p in client.get("/products").json()] == ["Silica"]
