@@ -88,21 +88,11 @@ def test_duplicate_brand_and_name_returns_409(client, product, brand, name):
     assert len(client.get("/products").json()) == 1
 
 
-def insert_legacy(engine, brand="Dyna-Gro", name="Foliage-Pro") -> int:
-    """A migrated supplement without form, which the API can no longer write."""
-    with Session(engine) as session:
-        legacy = Product(brand=brand, name=name, role="supplement", physical_form=None)
-        legacy.formulations = [ProductFormulation()]
-        session.add(legacy)
-        session.commit()
-        return legacy.id
-
-
 # PRD-06: an unknown form (a migrated additive) conflicts with any form of the
 # same brand and name, so the grower fills in the form instead of adding a
 # likely duplicate.
-def test_unknown_form_conflicts_with_known_form(client, product, isolated_engine):
-    insert_legacy(isolated_engine)
+def test_unknown_form_conflicts_with_known_form(client, product, insert_legacy):
+    insert_legacy()
     before = client.get("/products").json()
     response = create(client, product | {"brand": "DYNA-GRO", "name": "foliage-pro"})
     assert response.status_code == 409
@@ -268,16 +258,16 @@ def test_replace_with_own_name_in_different_case_succeeds(client, product):
 # PRD-46: the form can change to fill it in or correct it. Filling in a
 # migrated supplement's form keeps its role, and the unknown-form check must
 # not count the product itself.
-def test_replace_can_fill_in_form(client, product, isolated_engine):
-    legacy_id = insert_legacy(isolated_engine)
+def test_replace_can_fill_in_form(client, product, insert_legacy):
+    legacy_id = insert_legacy()
     response = replace(client, legacy_id, product | {"role": "supplement", "physical_form": "liquid"})
     assert response.status_code == 200
     assert (response.json()["role"], response.json()["physical_form"]) == ("supplement", "liquid")
 
 
 # Q4: a PUT on a migrated product must supply its form.
-def test_replace_legacy_product_requires_form(client, product, isolated_engine):
-    legacy_id = insert_legacy(isolated_engine)
+def test_replace_legacy_product_requires_form(client, product, insert_legacy):
+    legacy_id = insert_legacy()
     before = client.get(f"/products/{legacy_id}").json()
     del product["physical_form"]
     assert replace(client, legacy_id, product).status_code == 422
@@ -286,14 +276,14 @@ def test_replace_legacy_product_requires_form(client, product, isolated_engine):
 
 # Either way the target is changed into the liquid Dyna-Gro Foliage-Pro.
 @pytest.mark.parametrize("onto", ["same-known-form", "onto-unknown-form"])
-def test_replace_into_colliding_form_returns_409_and_keeps_product(client, product, isolated_engine, onto):
+def test_replace_into_colliding_form_returns_409_and_keeps_product(client, product, insert_legacy, onto):
     if onto == "same-known-form":
         # Same brand and name: the powder becomes the liquid its namesake is (index).
         other_id = create(client, product).json()["id"]
         target = create(client, product | {"physical_form": "soluble_powder"}).json()
     else:
         # A liquid renamed onto an unknown-form namesake (API check).
-        other_id = insert_legacy(isolated_engine)
+        other_id = insert_legacy()
         target = create(client, product | {"name": "Grow"}).json()
     other = client.get(f"/products/{other_id}").json()
     response = replace(client, target["id"], product)

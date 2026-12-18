@@ -161,7 +161,7 @@ Downgrading to the tables without formulations refuses, before changing anything
 
 See the [Product operations](reference.md#post-products).
 
-**Conversion.** The API nests what the tables keep flat (`npk` is four columns; `frequency` is two), and the write API's `type` is two columns, so `fill_product` and `product_to_read` convert by hand in both directions.
+**Conversion.** The API nests what the tables keep flat (`npk` is four columns; `frequency` is two), so `fill_product` and `product_to_read` convert by hand in both directions. Role and form are written as given.
 
 **Duplicates are decided by the unique index**, not by a lookup before the insert, which two concurrent requests could both pass. `commit_or_conflict` (in `app/core/api.py`) turns that index's violation into `409`; any other integrity error means validation let bad data through, so it becomes a `500`.
 

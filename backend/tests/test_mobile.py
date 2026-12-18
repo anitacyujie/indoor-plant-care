@@ -8,14 +8,12 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 from freezegun import freeze_time
 from playwright.sync_api import expect, sync_playwright
-from sqlalchemy.orm import Session
 
 from app.main import app
-from app.products.models import Product, ProductFormulation
 from tools.local_access import HEADER, ORIGIN
 
 
-def test_mobile_collection_states(client, provider, product, medium, isolated_engine):
+def test_mobile_collection_states(client, provider, product, medium, insert_legacy):
     authenticated = False
     unavailable = False
     token = provider.assertion()
@@ -57,12 +55,7 @@ def test_mobile_collection_states(client, provider, product, medium, isolated_en
         expect(page.locator("body")).not_to_contain_text("Demo")
         for path, data in [("/products", product), ("/growing-media", medium)]:
             assert client.post(path, json=data).status_code == 201
-        # A migrated supplement without form; the API can no longer write one.
-        with Session(isolated_engine) as session:
-            silica = Product(brand=product["brand"], name="Silica", role="supplement", physical_form=None)
-            silica.formulations = [ProductFormulation()]
-            session.add(silica)
-            session.commit()
+        insert_legacy(product["brand"], "Silica")
         unavailable = True
         page.reload()
         retry = page.get_by_role("button", name="Retry")
@@ -932,13 +925,8 @@ def test_mobile_basic_edit_keeps_label_data(provider, client, product):
     assert client.get(f"/products/{other['id']}").json() == other
 
 
-def test_mobile_legacy_product_needs_form(provider, client, isolated_engine):
-    with Session(isolated_engine) as session:
-        legacy = Product(brand="Acme", name="Silica", role="supplement", physical_form=None)
-        legacy.formulations = [ProductFormulation()]
-        session.add(legacy)
-        session.commit()
-        legacy_id = legacy.id
+def test_mobile_legacy_product_needs_form(provider, client, insert_legacy):
+    legacy_id = insert_legacy("Acme", "Silica")
     with sync_playwright() as pw:
         browser, page = open_mobile(pw, signed_in_gateway(provider))
         product_rows(page).filter(has_text="Silica").click()

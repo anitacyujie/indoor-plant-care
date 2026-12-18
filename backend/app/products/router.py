@@ -159,23 +159,20 @@ UNKNOWN_FORM_CONFLICT = (
 
 
 def check_unknown_form_conflict(session: Session, data: ProductFields, product_id: int | None = None) -> None:
-    """409 if a product of the same brand and name has an unknown form, or
-    this one would, and the other's form is known (ADR 0006).
+    """409 if a product of the same brand and name has an unknown form
+    (ADR 0006). The API always writes a known form; only migrated products
+    lack one.
 
     Two unknown forms, or two equal known ones, collide in the unique index.
     This rule spans rows, so it is a lookup; a concurrent write could pass it,
     which a single grower does not do. Runs before the product changes, so no
     pending change is flushed early. product_id excludes the product itself.
     """
-    form = data.physical_form
     query = select(Product.id).where(
         func.lower(Product.brand) == func.lower(data.brand),
         func.lower(Product.name) == func.lower(data.name),
+        Product.physical_form.is_(None),
     )
-    if form is None:
-        query = query.where(Product.physical_form.is_not(None))
-    else:
-        query = query.where(Product.physical_form.is_(None))
     if product_id is not None:
         query = query.where(Product.id != product_id)
     if session.scalars(query).first() is not None:

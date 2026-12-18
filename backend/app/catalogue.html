@@ -593,9 +593,9 @@ const productSheet = byId("product-sheet"), productForm = byId("product-form");
 let productList = [];
 const describeProduct = p => [p.brand, p.role === "supplement" ? "Supplement" : "Fertilizer",
   p.physical_form?.replaceAll("_", " ")].filter(Boolean).join(" · ");
-let editing = null;  // the product open in the sheet, or null for a new one
+let editingProduct = null;  // the product open in the sheet, or null for a new one
 function openProduct(product = null) {
-  editing = product;
+  editingProduct = product;
   productForm.reset();
   productStatus.textContent = "";
   byId("product-title").textContent = product ? "Edit product" : "New product";
@@ -642,19 +642,19 @@ productForm.onsubmit = async event => {
     brand: clean(byId("product-brand").value), name: clean(byId("product-name").value),
     role: data.get("role"), physical_form: data.get("physical_form"), notes: byId("product-notes").value,
   };
-  const labels = {brand: "brand", name: "name", role: "role", physical_form: "form"};
-  const missing = Object.keys(labels).filter(key => !body[key]).map(key => labels[key]);
+  const fieldNames = {brand: "brand", name: "name", role: "role", physical_form: "form"};
+  const missing = Object.keys(fieldNames).filter(key => !body[key]).map(key => fieldNames[key]);
   if (missing.length) return productStatus.textContent = `Fill in ${listed(missing)}.`;
   const save = productForm.querySelector("button");
   save.disabled = true;  // also stops Enter from submitting twice
   try {
-    if (editing) {
+    if (editingProduct) {
       // PUT replaces everything: send the stored label data back unchanged.
-      const [formulation] = editing.formulations;
-      const saved = await request(`/products/${editing.id}`, "PUT", {
+      const [formulation] = editingProduct.formulations;
+      const saved = await request(`/products/${editingProduct.id}`, "PUT", {
         ...body, npk: formulation?.npk ?? null, label_directions: formulation?.label_directions ?? [],
       });
-      productList[productList.indexOf(editing)] = saved;
+      productList[productList.indexOf(editingProduct)] = saved;
     } else {
       productList.push(await request("/products", "POST", body));
     }
@@ -663,7 +663,8 @@ productForm.onsubmit = async event => {
   } catch (error) {
     // Only a refusal is "Not saved"; a lost reply may follow a saved product.
     if (unconfirmed(error)) return productStatus.textContent = "Not confirmed. Reload to check whether it was saved.";
-    const reason = typeof error.detail?.detail === "string" ? error.detail.detail : "Check the details";
+    const detail = rejected(error);  // a 422 lists field errors instead of one reason
+    const reason = typeof detail === "string" ? detail : "Check the details";
     productStatus.textContent = `Not saved. ${reason}.`;
   } finally {
     save.disabled = false;
