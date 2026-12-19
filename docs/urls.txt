@@ -43,6 +43,7 @@ docs/PRD.md#indoor-plant-care--product-requirements
 docs/PRD.md#outcome
 docs/PRD.md#release-gates
 docs/PRD.md#t06-single-pot-watering
+docs/PRD.md#t07-batch-watering
 docs/PRD.md#v01-decisions-after-review
 docs/PRD.md#v01-workflow
 docs/adr/0001-pot-as-care-unit.md

@@ -47,6 +47,20 @@ Report a rejected undo as failed. For an uncertain undo, ask the grower to refre
 
 Show exact local dates and times newest first, grouped by occurrence day. Initially include today and the previous 29 local dates. Collapse older entries behind Show earlier history with a remaining count. Each expansion starts at the newest remaining day and includes the preceding 29 dates, skipping empty gaps. Allow collapse back to the initial view.
 
+## T07 batch watering
+
+Water several pots from the bottom bar in one submission. Delivered as [T07a–T07i](https://github.com/anitacyujie/indoor-plant-care/issues/9), one vertical slice each.
+
+Select enters selection mode. There a tap selects or deselects a pot instead of opening its history. Select all matches selects only the pots visible in the current search. Changing the search keeps earlier selections. The bottom bar shows Water with the selected count, including selected pots hidden by the search.
+
+Water opens a review sheet that lists every selected pot. Pots sharing a name appear separately. Pots hidden by the search are marked, with their count, so nothing is watered unseen. The grower can remove a pot, cancel and keep the selection, clear the selection or confirm once.
+
+Confirming records one care operation with one plain-water event per pot. All events share the confirm time as occurrence time. A batch holds 1 to 200 distinct pots. Save all or nothing: a stale or unknown pot writes nothing for any pot. The conflict names every stale pot with its current summary. The sheet shows Not saved, marks those pots, refreshes their dates and keeps the selection. A confirmed save clears the selection.
+
+Retry as in T06. On an uncertain outcome show Pending confirmation and resend the identical request only when the grower confirms again. Recognize a replay before checking versions. Compare the pots as a set, ignoring order. Refuse the same request ID with different pots, versions or time. Lock the selected pots' water buttons while pending. After Not saved, a new confirm sends a new ID with current versions.
+
+T07 offers no batch undo, neither after saving nor in history. History marks batch members and offers them no single-pot Undo. The single-pot endpoints refuse batch operations. Batch undo and corrections belong to T17 and T18.
+
 ## Deferred: label scanning
 
 Registration is infrequent and a scan saves only a few minutes. Use manual entry for v0.1. Retain the existing reader, fixtures and regression tests. [T01](https://github.com/anitacyujie/indoor-plant-care/issues/3) isolates draft checks without changing behavior. [T05](https://github.com/anitacyujie/indoor-plant-care/issues/7) simplifies registration. The separate v0.1 release decision disables scanning in both private and demo installations. Spec #2 independently requires the demo to disable paid calls. Defer scanning UX, model calls and further evaluation.
