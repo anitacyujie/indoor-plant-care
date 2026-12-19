@@ -12,13 +12,15 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base, create_db_engine, get_session
 from app.main import app
+from app.products.models import Product, ProductFormulation
 
 # Every value sits well inside its limits (e.g. 9-3-6, far from 0 and 100),
 # so a test can break one rule without another rule rejecting the data first.
 VALID_PRODUCT = {
     "brand": "Dyna-Gro",
     "name": "Foliage-Pro",
-    "type": "liquid_fertilizer",
+    "role": "fertilizer",
+    "physical_form": "liquid",
     "npk": {"n": 9, "p": 3, "k": 6, "basis": "oxide"},
     "label_directions": [
         {
@@ -99,6 +101,20 @@ def isolated_engine():
     Base.metadata.create_all(engine)
     yield engine
     engine.dispose()
+
+
+@pytest.fixture
+def insert_legacy(isolated_engine):
+    """Insert a migrated supplement without form, which the API can no
+    longer write, and return its id."""
+    def insert(brand="Dyna-Gro", name="Foliage-Pro") -> int:
+        with Session(isolated_engine) as session:
+            legacy = Product(brand=brand, name=name, role="supplement", physical_form=None)
+            legacy.formulations = [ProductFormulation()]
+            session.add(legacy)
+            session.commit()
+            return legacy.id
+    return insert
 
 
 @pytest.fixture

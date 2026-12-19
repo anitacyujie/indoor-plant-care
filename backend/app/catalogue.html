@@ -21,6 +21,7 @@
   #state { background: #e6eddf; border-radius: 1.25rem; padding: 1.5rem }
   #state button { margin-top: 1.25rem }
   .row { background: white; padding: 1rem; border-radius: 1rem; margin-bottom: .6rem; overflow-wrap: anywhere }
+  button.row { width: 100%; color: inherit; font-weight: 400; text-align: left }
   .row::before { content: ""; flex: none; width: .75rem; height: 1.3rem; background: #61996b;
                   border-radius: 100% 0; transform: rotate(15deg) }
   section + section .row::before { background: #b4774e; border-radius: 50%; height: .75rem }
@@ -47,6 +48,12 @@
   input, textarea { display: block; width: 100%; margin-top: .3rem; font: inherit; padding: .7rem;
                     border: 1px solid #ced9cc; border-radius: .8rem; background: white }
   textarea { min-height: 9rem }
+  fieldset { border: 0; padding: 0; margin: 0 0 .6rem }
+  legend { padding: 0; margin-bottom: .3rem }
+  fieldset label { display: flex; align-items: center; gap: .6rem; min-height: 44px; margin: 0;
+                   padding: 0 .8rem; background: white; border: 1px solid #ced9cc; border-radius: .8rem }
+  fieldset label + label { margin-top: .4rem }
+  input[type=radio] { display: inline; width: auto; margin: 0; accent-color: #195a43 }
   .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .8rem }
   .secondary { background: #e6eddf; color: #195a43 }
   .problem { color: #8a2416 }
@@ -86,6 +93,26 @@
     <div id="review" role="status"></div>
   </div>
   <div class="actions"><button type="button" class="secondary" id="close-sheet">Close</button></div>
+</dialog>
+<dialog id="product-sheet" aria-labelledby="product-title">
+  <h2 id="product-title">New product</h2>
+  <form id="product-form">
+    <label>Brand<input id="product-brand" autocomplete="off"></label>
+    <label>Name<input id="product-name" autocomplete="off"></label>
+    <fieldset><legend>Role</legend>
+      <label><input type="radio" name="role" value="fertilizer"> Fertilizer</label>
+      <label><input type="radio" name="role" value="supplement"> Supplement</label>
+    </fieldset>
+    <fieldset><legend>Form</legend>
+      <label><input type="radio" name="physical_form" value="liquid"> Liquid</label>
+      <label><input type="radio" name="physical_form" value="soluble_powder"> Soluble powder</label>
+      <label><input type="radio" name="physical_form" value="granules"> Granules</label>
+    </fieldset>
+    <label>Notes<textarea id="product-notes"></textarea></label>
+    <button>Save product</button>
+    <p id="product-status" role="status"></p>
+  </form>
+  <div class="actions"><button type="button" class="secondary" id="close-product">Close</button></div>
 </dialog>
 <dialog id="detail" aria-labelledby="detail-title">
   <h2 id="detail-title"></h2>
@@ -158,9 +185,9 @@ async function load(signIn = false) {
     state.hidden = true;
     pots = potList;
     renderPots();
+    productList = products;
+    renderProducts();
     if (!products.length && !media.length) return lists.append(el("p", "Your catalogue is empty"));
-    group("Products", products, p => [p.brand, p.role === "supplement" ? "Supplement" : "Fertilizer",
-      p.physical_form?.replaceAll("_", " ")].filter(Boolean).join(" · "));
     group("Growing media", media, m => m.method + " · " + m.components.length + " ingredients");
   } catch (error) {
     if (current !== generation) return;
@@ -559,6 +586,90 @@ async function submitPaste(checked) {
     review.replaceChildren(...["Nothing was created:", ...lines].map(line => el("p", line, "problem")));
   }
 }
+
+// Products. The sheet registers a product with brand, name, role and form;
+// NPK and label directions are added later (T08).
+const productSheet = byId("product-sheet"), productForm = byId("product-form");
+let productList = [];
+const describeProduct = p => [p.brand, p.role === "supplement" ? "Supplement" : "Fertilizer",
+  p.physical_form?.replaceAll("_", " ")].filter(Boolean).join(" · ");
+let editingProduct = null;  // the product open in the sheet, or null for a new one
+function openProduct(product = null) {
+  editingProduct = product;
+  productForm.reset();
+  productStatus.textContent = "";
+  byId("product-title").textContent = product ? "Edit product" : "New product";
+  if (product) {
+    byId("product-brand").value = product.brand;
+    byId("product-name").value = product.name;
+    byId("product-notes").value = product.notes;
+    for (const field of ["role", "physical_form"]) {
+      const choice = productForm.querySelector(`[name=${field}][value="${product[field]}"]`);
+      if (choice) choice.checked = true;
+    }
+  }
+  productSheet.showModal();
+}
+function renderProducts() {
+  let section = byId("products");
+  if (!section) {
+    section = el("section");
+    section.id = "products";
+    byId("pots").after(section);
+  }
+  const add = el("button", "Add product");
+  add.type = "button";
+  add.onclick = () => openProduct();
+  const head = el("div", undefined, "head");
+  head.append(el("h2", "Products · " + productList.length), add);
+  section.replaceChildren(head);
+  for (const product of productList) {
+    const card = el("button", undefined, "row"), text = el("div");
+    card.type = "button";
+    text.append(el("strong", product.name), el("p", describeProduct(product)));
+    card.append(text);
+    card.onclick = () => openProduct(product);
+    section.append(card);
+  }
+}
+byId("close-product").onclick = () => productSheet.close();
+const productStatus = byId("product-status");
+const listed = words => words.length > 1 ? words.slice(0, -1).join(", ") + " and " + words.at(-1) : words[0];
+productForm.onsubmit = async event => {
+  event.preventDefault();
+  const data = new FormData(productForm);
+  const body = {
+    brand: clean(byId("product-brand").value), name: clean(byId("product-name").value),
+    role: data.get("role"), physical_form: data.get("physical_form"), notes: byId("product-notes").value,
+  };
+  const fieldNames = {brand: "brand", name: "name", role: "role", physical_form: "form"};
+  const missing = Object.keys(fieldNames).filter(key => !body[key]).map(key => fieldNames[key]);
+  if (missing.length) return productStatus.textContent = `Fill in ${listed(missing)}.`;
+  const save = productForm.querySelector("button");
+  save.disabled = true;  // also stops Enter from submitting twice
+  try {
+    if (editingProduct) {
+      // PUT replaces everything: send the stored label data back unchanged.
+      const [formulation] = editingProduct.formulations;
+      const saved = await request(`/products/${editingProduct.id}`, "PUT", {
+        ...body, npk: formulation?.npk ?? null, label_directions: formulation?.label_directions ?? [],
+      });
+      productList[productList.indexOf(editingProduct)] = saved;
+    } else {
+      productList.push(await request("/products", "POST", body));
+    }
+    renderProducts();
+    productSheet.close();
+  } catch (error) {
+    // Only a refusal is "Not saved"; a lost reply may follow a saved product.
+    if (unconfirmed(error)) return productStatus.textContent = "Not confirmed. Reload to check whether it was saved.";
+    const detail = rejected(error);  // a 422 lists field errors instead of one reason
+    const reason = typeof detail === "string" ? detail : "Check the details";
+    productStatus.textContent = `Not saved. ${reason}.`;
+  } finally {
+    save.disabled = false;
+  }
+};
 
 addEventListener("pagehide", () => { ++generation; show("Loading…"); });
 addEventListener("pageshow", () => { logout.disabled = false; load(); });

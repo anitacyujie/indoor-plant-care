@@ -44,7 +44,7 @@ Learn about the [owner session](learn.md#owner-session).
 POST /products ProductCreate:required 201 ProductRead
 ```
 
-Accepts the [Product fields](product.md#1-shape-api). Returns the saved record in the [read shape](product.md#read-shape): role and physical form on the product, NPK and directions under its formulation. The same brand, name and form returns 409, and so does the same brand and name when either form is unknown. Invalid fields return 422.
+Accepts the [Product fields](product.md#1-shape-api); brand, name, role and form are enough. Returns the saved record in the [read shape](product.md#read-shape): role and physical form on the product, NPK and directions under its formulation. The same brand, name and form returns 409, and so does the same brand and name when either form is unknown. Invalid fields return 422.
 
 Learn about [product](learn.md#product).
 
@@ -71,10 +71,10 @@ Learn about [product](learn.md#product).
 ## PUT /products/{product_id}
 
 ```contract
-PUT /products/{product_id} path:product_id:integer:required ProductCreate:required 200 ProductRead
+PUT /products/{product_id} path:product_id:integer:required ProductReplace:required 200 ProductRead
 ```
 
-Pass an integer ID and all [Product fields](product.md#1-shape-api). Replaces the fields, NPK and directions, keeping the product and formulation IDs and the timestamp. Errors include 404 for an unknown ID, 409 for a name or form collision or a product with several formulations, and 422 for invalid input.
+Pass an integer ID and all [Product fields](product.md#1-shape-api), stating `npk` and `label_directions` even when unchanged. Replaces the fields, NPK and directions, keeping the product and formulation IDs and the timestamp. Errors include 404 for an unknown ID, 409 for a name or form collision or a product with several formulations, and 422 for invalid input.
 
 Learn about [product](learn.md#product).
 

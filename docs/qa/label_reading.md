@@ -1,6 +1,6 @@
 # Test plan: Label reading (AI 1)
 
-Live scanning is deferred. [Ticket #3](https://github.com/anitacyujie/indoor-plant-care/issues/3) preserves draft behavior before manual registration changes. Run LR-02 through LR-04 again with #7. A complete synthetic label yields a draft. Missing expected fertilizer NPK and missing or incomplete directions still produce actionable warnings. Check [W27](workspace.md) separately in both installations.
+Live scanning is deferred. [Ticket #3](https://github.com/anitacyujie/indoor-plant-care/issues/3) preserves draft behavior before manual registration changes. #7 (T05) left drafts unchanged: they keep their own copy of the product shape from before T05, and LR-02 through LR-04 pass unchanged. A complete synthetic label yields a draft. Missing expected fertilizer NPK and missing or incomplete directions still produce actionable warnings. Check [W27](workspace.md) separately in both installations.
 
 Feature doc: [`docs/product.md` §5](../product.md#5-ai-draft-from-a-label-photo). Code: `backend/app/label_reading/`. Tests: `backend/tests/label_reading/`.
 
@@ -85,6 +85,6 @@ These are instructions in the prompt. A unit test can only check that the prompt
 
 ## Gaps
 
-LR-02–04: with manual NPK and direction requirements temporarily relaxed, all 114 reader tests passed using synthetic inputs and fake clients. Disabling either draft check separately then failed the combined omission case. Disabling direction naming checks also failed the combined NPK and unnamed directions case. All mutations were restored. Repeat these cases when manual registration changes in #7.
+LR-02–04: with manual NPK and direction requirements temporarily relaxed, all 114 reader tests passed using synthetic inputs and fake clients. Disabling either draft check separately then failed the combined omission case. Disabling direction naming checks also failed the combined NPK and unnamed directions case. All mutations were restored. T05 (#7) changed manual registration without changing drafts; these cases still pass.
 
 - **Eval set (LR-E1 to LR-E5):** deferred beyond v0.1. Each eval case needs a photo, an owner-checked expected extraction, and per-field scoring; each run records prompt version, model, accuracy, cost, and latency. It gets its own section in this plan when it is designed.

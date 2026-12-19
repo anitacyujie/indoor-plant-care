@@ -47,12 +47,12 @@ def test_full_product_round_trips(session, product):
     assert without_saved_fields(read) == as_read(product, "fertilizer", "liquid")
 
 
-def test_additive_without_npk_round_trips(session, product):
-    product["type"] = "additive"
+def test_supplement_without_npk_round_trips(session, product):
+    product |= {"role": "supplement", "physical_form": "soluble_powder"}
     del product["npk"]
     read = product_to_read(save_and_reload(session, product))
     assert read.formulations[0].npk is None
-    assert without_saved_fields(read) == as_read(product, "supplement", None)
+    assert without_saved_fields(read) == as_read(product, "supplement", "soluble_powder")
 
 
 def test_read_includes_id_and_created_at(session, product):
@@ -152,7 +152,6 @@ def test_fill_existing_product_with_swapped_uses(session, product):
 
 def test_fill_existing_product_can_remove_npk(session, product):
     saved = save_and_reload(session, product)
-    product["type"] = "additive"
     del product["npk"]
 
     fill_product(saved, ProductCreate.model_validate(product))
@@ -175,26 +174,6 @@ def test_npk_is_a_json_number(session, product):
 
 
 # --- role, form and formulations in the read shape (PRD-03, PRD-42)
-
-
-@pytest.mark.parametrize(
-    "type, role, form",
-    [
-        ("liquid_fertilizer", "fertilizer", "liquid"),
-        ("soluble_powder", "fertilizer", "soluble_powder"),
-        ("additive", "supplement", None),
-    ],
-)
-def test_type_maps_to_role_and_form(session, product, type, role, form):
-    product["type"] = type
-    body = json.loads(product_to_read(save_and_reload(session, product)).model_dump_json())
-    assert (body["role"], body["physical_form"]) == (role, form)
-    # type, NPK and directions now live elsewhere: role and form on the
-    # product, NPK and directions under its formulation.
-    assert not {"type", "npk", "label_directions"} & body.keys()
-    [formulation] = body["formulations"]
-    assert formulation["npk"] == {"n": 9, "p": 3, "k": 6, "basis": "oxide"}
-    assert [d["use"] for d in formulation["label_directions"]] == ["maintenance", "monthly feeding"]
 
 
 def test_read_lists_formulations_in_id_order(session, product):

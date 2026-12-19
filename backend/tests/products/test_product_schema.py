@@ -51,7 +51,8 @@ def test_text_is_stripped(product):
     assert ProductCreate.model_validate(product).brand == "Dyna-Gro"
 
 
-@pytest.mark.parametrize("field", ["brand", "name", "type", "label_directions"])
+# PRD-01: the four fields a new product needs.
+@pytest.mark.parametrize("field", ["brand", "name", "role", "physical_form"])
 def test_required_field_missing_rejected(product, field):
     del product[field]
     rejects(product)
@@ -62,30 +63,64 @@ def test_notes_default_to_empty(product):
     assert ProductCreate.model_validate(product).notes == ""
 
 
-def test_unknown_type_rejected(product):
-    product["type"] = "slow_release"
-    rejects(product)
+# Only migrated records lack a form; the API never writes one without it.
+def test_physical_form_cannot_be_null(product):
+    rejects(product | {"physical_form": None})
 
 
-# --- npk is required for fertilizers (cross-field rule)
+# --- role and physical form (PRD-03): independent, matched exactly like enums
 
 
-@pytest.mark.parametrize("fertilizer_type", ["liquid_fertilizer", "soluble_powder"])
-def test_fertilizer_without_npk_rejected(product, fertilizer_type):
-    product["type"] = fertilizer_type
-    del product["npk"]
-    rejects(product)
+@pytest.mark.parametrize("role", ["fertilizer", "supplement"])
+def test_role_accepts_each_value(product, role):
+    assert ProductCreate.model_validate(product | {"role": role}).role == role
 
 
-def test_additive_without_npk_accepted(product):
-    product["type"] = "additive"
-    del product["npk"]
-    assert ProductCreate.model_validate(product).npk is None
+@pytest.mark.parametrize("role", ["additive", "Fertilizer"])
+def test_unknown_role_rejected(product, role):
+    rejects(product | {"role": role})
 
 
-def test_additive_with_npk_accepted(product):
-    product["type"] = "additive"
-    ProductCreate.model_validate(product)
+@pytest.mark.parametrize("form", ["liquid", "soluble_powder", "granules"])
+def test_form_accepts_each_value(product, form):
+    assert ProductCreate.model_validate(product | {"physical_form": form}).physical_form == form
+
+
+@pytest.mark.parametrize("form", ["slow_release", "Liquid"])
+def test_unknown_form_rejected(product, form):
+    rejects(product | {"physical_form": form})
+
+
+# The combined type is gone from the write shape; a client still sending it
+# gets an error instead of having it ignored.
+def test_type_field_rejected(product):
+    rejects(product | {"type": "liquid_fertilizer"})
+
+
+# --- npk is optional for both roles (PRD-10)
+
+
+@pytest.mark.parametrize("role", ["fertilizer", "supplement"])
+@pytest.mark.parametrize(
+    "npk, accepted",
+    [
+        (None, True),
+        (VALID_NPK, True),
+        ({"n": 9, "p": 3, "basis": "oxide"}, False),
+        ({"n": 9, "p": 3, "k": 6}, False),
+    ],
+    ids=["absent", "complete", "partial-no-k", "partial-no-basis"],
+)
+def test_npk_optional_for_each_role(product, role, npk, accepted):
+    product["role"] = role
+    if npk is None:
+        del product["npk"]
+    else:
+        product["npk"] = npk
+    if accepted:
+        assert ProductCreate.model_validate(product).npk == (npk and Npk.model_validate(npk))
+    else:
+        rejects(product)
 
 
 # --- Npk: validated on its own, so no product-level rule can reject it instead
@@ -154,9 +189,14 @@ def test_npk_rejects_unknown_basis():
 # --- LabelDirection
 
 
-def test_label_directions_cannot_be_empty(product):
-    product["label_directions"] = []
-    rejects(product)
+# PRD-20: directions are optional; supplied ones are still checked below.
+@pytest.mark.parametrize("omit", [True, False], ids=["omitted", "empty"])
+def test_label_directions_optional(product, omit):
+    if omit:
+        del product["label_directions"]
+    else:
+        product["label_directions"] = []
+    assert ProductCreate.model_validate(product).label_directions == []
 
 
 @pytest.mark.parametrize("bad", [0, -1])

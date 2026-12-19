@@ -4,7 +4,7 @@ Run either Python example from `backend/` in a fresh interpreter with the [Quick
 
 ## Register a [Product](learn.md#product)
 
-Register a supplement with a [Label direction](learn.md#label-direction) and its [Label dose](learn.md#label-dose). For fertilizer, supply the [nutrient analysis](learn.md#nutrient-analysis) too. Check the [field rules](product.md#1-shape-api).
+Register a supplement with its brand, name, role and form, plus an optional [Label direction](learn.md#label-direction) and its [Label dose](learn.md#label-dose). The [nutrient analysis](learn.md#nutrient-analysis) is optional too and can be added later. Check the [field rules](product.md#1-shape-api).
 
 Save with [`POST /products`](reference.md#post-products), then look up the ID with [`GET /products/{product_id}`](reference.md#get-productsproduct_id).
 
@@ -14,7 +14,8 @@ from tools.local_access import local_owner
 data = {
     "brand": "Example",
     "name": "Sample",
-    "type": "additive",
+    "role": "supplement",
+    "physical_form": "liquid",
     "label_directions": [{
         "application": "soil", "amount": 1, "amount_unit": "ml",
         "water_volume": 1, "water_unit": "L",
