@@ -110,6 +110,7 @@ docs/ideas.md#input-checks
 docs/ideas.md#keep-the-upper-end-of-a-range
 docs/ideas.md#label-scanning
 docs/ideas.md#npk-soft-warnings
+docs/ideas.md#one-recording-path-for-water-feed-and-supplements
 docs/ideas.md#plant-diary-optional-per-pot
 docs/ideas.md#plant-experiments-citizen-science
 docs/ideas.md#plant-supports-eg-moss-poles
@@ -228,6 +229,8 @@ docs/qa/workspace.md#t03-test-design
 docs/qa/workspace.md#t04-test-design
 docs/qa/workspace.md#t05-test-design
 docs/qa/workspace.md#t06-test-design
+docs/qa/workspace.md#t07-test-design
+docs/qa/workspace.md#t07a-record-care-for-a-set-of-pots
 docs/qa/workspace.md#workspace-v01-qa-plan
 docs/reference.md
 docs/reference.md#access_audience

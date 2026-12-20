@@ -236,6 +236,27 @@ Review follow-up, 2026-12-17 (same seams and rules):
 
 T06 covers standalone water only. Keep the batch, correction, product and deletion cases in their owning tickets.
 
+## T07 test design
+
+### T07a: record care for a set of pots
+
+Owner-approved on 2026-12-19. Covers [T07a](https://github.com/anitacyujie/indoor-plant-care/issues/37), a prefactor under the [batch watering decisions](../PRD.md#t07-batch-watering) with no visible change. All T06 cases above must pass unchanged. Service cases live in `backend/tests/care/test_care.py` (in-memory database) and the endpoint case in `backend/tests/pots/test_pots.py`.
+
+| Rule and test | Technique and expected result | Mutation to try |
+|---|---|---|
+| W07 · test_batch_replay_ignores_order | State transition. Record pots A and B at version 0. Expect one event per pot sharing the key, the confirm time and one entry time, and both last watered dates at that time while pot C stays unknown. Then resend the same key, time and targets in reverse order. The versions are now stale. Expect the original events, still two events and both versions at 1. | Give only the first pot the confirm time, compare targets as an ordered list, or check versions before the replay. |
+| W07 · test_batch_replay_conflict | Decision table. Under the same key change one item: drop a pot, add a pot, swap a pot, change one version, change the time. Each is a conflict that leaves events and versions unchanged. | Accept a subset, ignore versions or ignore the time. |
+| W07 · test_stale_batch_writes_nothing | Atomicity. The second of two pots is stale. Expect a stale result with no operation, no event and the first pot's version unchanged. | Count any updated pot as success, or commit before checking every pot. |
+| W07 · test_water_refuses_batch_operation | Equivalence. Record pots 1 and 2 through the shared code, then send that key to the single-pot endpoint for a member (pot 1) and a non-member (pot 3) with the same version and time. Expect 409, no new event and unchanged versions, never a server error. | Read the earlier event with `.one()`. |
+
+**2026-12-19 results** — All T07a and T06 cases passed (full suite 751). The first service case failed before the change because `record` took one pot. The conflict and stale cases passed on first run, since keeping the T06 replay test green already needed the set comparison, so the following 8 targeted mutations in disposable copies show their worth. None survived.
+
+- Comparing targets as an ordered list failed the order case. Checking versions before the replay failed the order case, every conflict case and the T06 replay cases.
+- Accepting a subset failed drop-pot and the member endpoint case. Ignoring versions or the time failed the matching conflict case and the T06 replay case.
+- Counting any updated pot as success, or committing before the check, failed the stale batch case. The early commit also failed `test_stale_water`.
+- Restoring the T06 `.one()` lookup failed both endpoint cases with a server error, which reproduces the bug this ticket removes.
+- Owner review added event content and last watered dates to the order case. Giving later pots the entry time instead of the confirm time failed its event assertion before the replay step. The dates follow from the events, so no separate mutant changes them alone.
+
 ## Risks
 
 - High (R1, R4, R5, R10, R12). Missing or misassigned history after retries, corrections or migration. Compare complete fixtures and unrelated records.
