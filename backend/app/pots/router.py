@@ -73,8 +73,11 @@ def list_pots(session: SessionDep) -> list[PotRead]:
 
 @router.post("/{pot_id}/water", status_code=201)
 def water(pot_id: int, data: care.Water, session: SessionDep) -> care.EventRead:
+    pot = get_or_404(session, Pot, pot_id, "Pot")
     try:
-        return care.record(session, get_or_404(session, Pot, pot_id, "Pot"), data)
+        # A replay of a several-pot operation differs from these targets, so it is a 409.
+        event, = care.record(session, data.request_id, data.occurred_at, {pot.id: data.version})
+        return event
     except care.StalePot:
         raise HTTPException(409, {"current": summary(session, pot_id).model_dump(mode="json")})
 

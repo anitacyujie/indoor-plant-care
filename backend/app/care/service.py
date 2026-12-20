@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import HTTPException
 from pydantic import AwareDatetime, Field
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, tuple_, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
@@ -47,28 +47,31 @@ class StalePot(Exception):
     pass
 
 
-def record(session: Session, pot: Pot, data: Water) -> EventRead:
-    key = str(data.request_id)
+def record(session: Session, request_id: UUID, occurred_at: datetime,
+           targets: dict[int, int]) -> list[EventRead]:
+    """Water each pot at its expected version, all or nothing. targets: pot id -> version."""
+    key = str(request_id)
     # Claim the key before checking versions, even for concurrent retries.
     claim = insert(CareOperation).values(request_id=key).on_conflict_do_nothing()
     operation = session.scalar(claim.returning(CareOperation))
     if operation is None:
-        earlier, original = session.execute(
-            select(CareEvent, CareOperation).join(CareOperation).where(CareEvent.operation_id == key)
-        ).one()
-        if (earlier.pot_id, earlier.expected_version, earlier.occurred_at) != (pot.id, data.version, data.occurred_at):
+        earlier = session.execute(select(CareEvent, CareOperation).join(CareOperation)
+                                  .where(CareEvent.operation_id == key).order_by(CareEvent.id)).all()
+        # A dict compares as a set of (pot, version) pairs, so the order sent does not matter.
+        sent_before = {event.pot_id: event.expected_version for event, _ in earlier}
+        if sent_before != targets or any(event.occurred_at != occurred_at for event, _ in earlier):
             raise HTTPException(409, "Request ID already used for different care")
-        return read_event(earlier, original)
-    changed = session.scalar(update(Pot).where(Pot.id == pot.id, Pot.version == data.version)
-                             .values(version=Pot.version + 1).returning(Pot.id))
-    if changed is None:
+        return [read_event(event, original) for event, original in earlier]
+    changed = session.scalars(update(Pot).where(tuple_(Pot.id, Pot.version).in_(targets.items()))
+                              .values(version=Pot.version + 1).returning(Pot.id)).all()
+    if len(changed) != len(targets):
         session.rollback()
         raise StalePot
-    event = CareEvent(operation_id=operation.request_id, pot_id=pot.id,
-                      occurred_at=data.occurred_at, expected_version=data.version)
-    session.add(event)
+    events = [CareEvent(operation_id=key, pot_id=pot_id, occurred_at=occurred_at, expected_version=version)
+              for pot_id, version in targets.items()]
+    session.add_all(events)
     session.commit()
-    return read_event(event, operation)
+    return [read_event(event, operation) for event in events]
 
 
 def undo(session: Session, pot_id: int, operation_id: str) -> None:

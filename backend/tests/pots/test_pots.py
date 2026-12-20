@@ -1,6 +1,6 @@
 """API tests for creating and listing pots (QA plan: T03 test design)."""
 
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import select
@@ -253,6 +253,26 @@ def test_water_invalid(client, changes):
         del body["request_id"]
     assert client.post("/pots/1/water", json=body).status_code == 422
     assert client.get("/pots/1/history").json() == []
+
+
+@pytest.mark.parametrize("target", [1, 3], ids=["member", "non-member"])
+def test_water_refuses_batch_operation(restartable, target):
+    from datetime import UTC, datetime
+
+    from app.care import service as care
+
+    client, _, url = restartable
+    create(client, ["A", "B", "C"])
+    body = water()
+    engine = create_db_engine(url)
+    with Session(engine) as db:
+        # Until the batch endpoint exists, a several-pot operation comes from the shared code.
+        care.record(db, UUID(body["request_id"]), datetime(2026, 6, 1, 12, tzinfo=UTC), {1: 0, 2: 0})
+    engine.dispose()
+    before = client.get("/pots").json()
+    assert client.post(f"/pots/{target}/water", json=body).status_code == 409
+    assert client.get("/pots").json() == before
+    assert [len(client.get(f"/pots/{pot}/history").json()) for pot in (1, 2, 3)] == [1, 1, 0]
 
 
 def test_stale_water(restartable):
