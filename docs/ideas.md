@@ -133,6 +133,12 @@ Store facts (numbers, ratios, component names) and write our own descriptions; n
 PUT replaces a whole resource. If a product is edited in two tabs, the second save silently overwrites the first. Add a version (or `updated_at`) that PUT must send back; on mismatch return 409 and ask the user to reload. Same idea as JPA `@Version`.
 - **When:** with multiple users, or if the frontend makes concurrent edits likely.
 
+### One recording path for water, feed and supplements
+`care.record` (T07a) waters a set of pots under one request ID: replay before the version check, then all or nothing. Feed and supplements (T11, T12, T16) need the same guarantees. Only what was applied differs: product snapshot and dose ([ADR 0002](adr/0002-product-snapshots.md)), which dates change and which fields are required.
+- **Idea:** add an immutable `action`, shared by every pot in the operation (one submission cannot mix doses, W15). Plain water is one action. A replay must compare the action too, or the same key could turn a watering into a feed. Test that case and mutate it.
+- **When:** as a T11 prefactor, once the snapshot fields are settled. Keep the T06 and T07 tests unchanged.
+- **Not repotting (roadmap 0.4):** repot, merge and split change the pot itself (medium, interval history, provenance), and merge and split create or retire pots. Reuse only request ID replay and the version check, extracted as small helpers once a second caller exists.
+
 ### Precise error location for cross-field rules
 Rules that look at a whole list (e.g., "several label directions each need a `use`") report their error at `body`, not at the field. A form cannot highlight the right row.
 - **Idea:** raise the error with a location such as `label_directions[0].use`.

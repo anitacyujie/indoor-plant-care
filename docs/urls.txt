@@ -110,6 +110,7 @@ docs/ideas.md#input-checks
 docs/ideas.md#keep-the-upper-end-of-a-range
 docs/ideas.md#label-scanning
 docs/ideas.md#npk-soft-warnings
+docs/ideas.md#one-recording-path-for-water-feed-and-supplements
 docs/ideas.md#plant-diary-optional-per-pot
 docs/ideas.md#plant-experiments-citizen-science
 docs/ideas.md#plant-supports-eg-moss-poles
